@@ -1063,12 +1063,104 @@ unsigned int round_pipe_size(unsigned long size)
 }
 
 /*
+ * Replace the pipe buffer array with one of @nr_slots slots and copy the
+ * buffers that are in use over. Purely mechanical: no permission checks, no
+ * limit checks and no per-user accounting.
+ *
+ * The caller must hold pipe->mutex and must not keep any pointer into
+ * pipe->bufs (or an index based on pipe->curbuf) across this call.
+ */
+static int __pipe_resize_bufs(struct pipe_inode_info *pipe,
+			      unsigned int nr_slots)
+{
+	struct pipe_buffer *bufs;
+
+	/*
+	 * We can shrink the pipe, if nr_slots >= pipe->nrbufs. Since we don't
+	 * expect a lot of shrink+grow operations, just free and allocate
+	 * again like we would do for growing. If the pipe currently
+	 * contains more buffers than nr_slots, then return busy.
+	 */
+	if (nr_slots < pipe->nrbufs)
+		return -EBUSY;
+
+	bufs = kcalloc(nr_slots, sizeof(*bufs),
+		       GFP_KERNEL_ACCOUNT | __GFP_NOWARN);
+	if (unlikely(!bufs))
+		return -ENOMEM;
+
+	/*
+	 * The pipe array wraps around, so just start the new one at zero
+	 * and adjust the indexes.
+	 */
+	if (pipe->nrbufs) {
+		unsigned int tail;
+		unsigned int head;
+
+		tail = pipe->curbuf + pipe->nrbufs;
+		if (tail < pipe->buffers)
+			tail = 0;
+		else
+			tail &= (pipe->buffers - 1);
+
+		head = pipe->nrbufs - tail;
+		if (head)
+			memcpy(bufs, pipe->bufs + pipe->curbuf, head * sizeof(struct pipe_buffer));
+		if (tail)
+			memcpy(bufs + head, pipe->bufs, tail * sizeof(struct pipe_buffer));
+	}
+
+	pipe->curbuf = 0;
+	kfree(pipe->bufs);
+	pipe->bufs = bufs;
+	pipe->buffers = nr_slots;
+	return 0;
+}
+
+/**
+ * pipe_resize_locked - resize a pipe from a context that holds pipe->mutex
+ * @pipe: the pipe to resize
+ * @nr_slots: new number of buffer slots, a power of two
+ *
+ * Used by the adaptive sizing code (fs/pipe_adapt.c). Does the per-user
+ * accounting and the buffer array replacement, and nothing else: the caller
+ * has already decided that this size is allowed (limits, user-set pipes).
+ *
+ * Returns 0 on success (also when the size is unchanged), -EINVAL for a bad
+ * size, -EBUSY when the pipe holds more than @nr_slots buffers, or -ENOMEM.
+ * On failure the pipe and the accounting are left as they were.
+ */
+int pipe_resize_locked(struct pipe_inode_info *pipe, unsigned int nr_slots)
+{
+	unsigned int old_slots = pipe->buffers;
+	int ret;
+
+	lockdep_assert_held(&pipe->mutex);
+
+	if (!nr_slots || !is_power_of_2(nr_slots))
+		return -EINVAL;
+	if (nr_slots == old_slots)
+		return 0;
+
+	(void) account_pipe_buffers(pipe->user, old_slots, nr_slots);
+	ret = __pipe_resize_bufs(pipe, nr_slots);
+	if (ret) {
+		(void) account_pipe_buffers(pipe->user, nr_slots, old_slots);
+		return ret;
+	}
+
+	/* More room: let writers that sleep on the full pipe try again. */
+	if (nr_slots > old_slots)
+		wake_up_interruptible(&pipe->wait);
+	return 0;
+}
+
+/*
  * Allocate a new array of pipe buffers and copy the info over. Returns the
  * pipe size if successful, or return -ERROR on error.
  */
 static long pipe_set_size(struct pipe_inode_info *pipe, unsigned long arg)
 {
-	struct pipe_buffer *bufs;
 	unsigned int size, nr_pages;
 	unsigned long user_bufs;
 	long ret = 0;
@@ -1100,49 +1192,10 @@ static long pipe_set_size(struct pipe_inode_info *pipe, unsigned long arg)
 		goto out_revert_acct;
 	}
 
-	/*
-	 * We can shrink the pipe, if arg >= pipe->nrbufs. Since we don't
-	 * expect a lot of shrink+grow operations, just free and allocate
-	 * again like we would do for growing. If the pipe currently
-	 * contains more buffers than arg, then return busy.
-	 */
-	if (nr_pages < pipe->nrbufs) {
-		ret = -EBUSY;
+	ret = __pipe_resize_bufs(pipe, nr_pages);
+	if (ret)
 		goto out_revert_acct;
-	}
 
-	bufs = kcalloc(nr_pages, sizeof(*bufs),
-		       GFP_KERNEL_ACCOUNT | __GFP_NOWARN);
-	if (unlikely(!bufs)) {
-		ret = -ENOMEM;
-		goto out_revert_acct;
-	}
-
-	/*
-	 * The pipe array wraps around, so just start the new one at zero
-	 * and adjust the indexes.
-	 */
-	if (pipe->nrbufs) {
-		unsigned int tail;
-		unsigned int head;
-
-		tail = pipe->curbuf + pipe->nrbufs;
-		if (tail < pipe->buffers)
-			tail = 0;
-		else
-			tail &= (pipe->buffers - 1);
-
-		head = pipe->nrbufs - tail;
-		if (head)
-			memcpy(bufs, pipe->bufs + pipe->curbuf, head * sizeof(struct pipe_buffer));
-		if (tail)
-			memcpy(bufs + head, pipe->bufs, tail * sizeof(struct pipe_buffer));
-	}
-
-	pipe->curbuf = 0;
-	kfree(pipe->bufs);
-	pipe->bufs = bufs;
-	pipe->buffers = nr_pages;
 	return nr_pages * PAGE_SIZE;
 
 out_revert_acct:
