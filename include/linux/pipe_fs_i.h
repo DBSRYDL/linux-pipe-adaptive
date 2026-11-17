@@ -46,7 +46,7 @@ struct pipe_buffer {
  *	@fasync_writers: writer side fasync
  *	@bufs: the circular array of pipe buffers
  *	@user: the user who created this pipe
- *	@adapt: adaptive state, protected by @mutex
+ *	@adapt: adaptive sizing state, protected by @mutex
  **/
 struct pipe_inode_info {
 	struct mutex mutex;
