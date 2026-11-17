@@ -301,6 +301,8 @@ pipe_read(struct kiocb *iocb, struct iov_iter *to)
 	__pipe_lock(pipe);
 	for (;;) {
 		int bufs = pipe->nrbufs;
+		u64 t0;
+
 		if (bufs) {
 			int curbuf = pipe->curbuf;
 			struct pipe_buffer *buf = pipe->bufs + curbuf;
@@ -358,6 +360,7 @@ pipe_read(struct kiocb *iocb, struct iov_iter *to)
 			if (ret)
 				break;
 			if (filp->f_flags & O_NONBLOCK) {
+				/* TODO(#3): reader EAGAIN -> empty_eagain */
 				ret = -EAGAIN;
 				break;
 			}
@@ -371,8 +374,13 @@ pipe_read(struct kiocb *iocb, struct iov_iter *to)
 			wake_up_interruptible_sync_poll(&pipe->wait, EPOLLOUT | EPOLLWRNORM);
  			kill_fasync(&pipe->fasync_writers, SIGIO, POLL_OUT);
 		}
+		t0 = pipe_adapt_wait_begin(pipe, PA_EV_EMPTY_WAIT);
 		pipe_wait(pipe);
+		pipe_adapt_wait_end(pipe, PA_EV_EMPTY_WAIT, t0);
 	}
+	if (ret > 0)
+		pipe_adapt_record(pipe, PA_EV_READ, ret);
+	pipe_adapt_tick(pipe);
 	__pipe_unlock(pipe);
 
 	/* Signal writers asynchronously that there is more room. */
@@ -430,6 +438,7 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
 				ret = -EFAULT;
 				goto out;
 			}
+			/* TODO(#3): count merges here */
 			do_wakeup = 1;
 			buf->len += ret;
 			if (!iov_iter_count(from))
@@ -439,6 +448,7 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
 
 	for (;;) {
 		int bufs;
+		u64 t0;
 
 		if (!pipe->readers) {
 			send_sig(SIGPIPE, current, 0);
@@ -494,6 +504,8 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
 		if (bufs < pipe->buffers)
 			continue;
 		if (filp->f_flags & O_NONBLOCK) {
+			pipe_adapt_record(pipe, ret ? PA_EV_NB_PARTIAL :
+					  PA_EV_EAGAIN, 0);
 			if (!ret)
 				ret = -EAGAIN;
 			break;
@@ -509,10 +521,15 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
 			do_wakeup = 0;
 		}
 		pipe->waiting_writers++;
+		t0 = pipe_adapt_wait_begin(pipe, PA_EV_FULL_WAIT);
 		pipe_wait(pipe);
+		pipe_adapt_wait_end(pipe, PA_EV_FULL_WAIT, t0);
 		pipe->waiting_writers--;
 	}
 out:
+	if (ret > 0)
+		pipe_adapt_record(pipe, PA_EV_WRITE, ret);
+	pipe_adapt_tick(pipe);
 	__pipe_unlock(pipe);
 	if (do_wakeup) {
 		wake_up_interruptible_sync_poll(&pipe->wait, EPOLLIN | EPOLLRDNORM);
@@ -697,6 +714,7 @@ struct pipe_inode_info *alloc_pipe_info(void)
 		pipe->buffers = pipe_bufs;
 		pipe->user = user;
 		mutex_init(&pipe->mutex);
+		pipe_adapt_init(pipe);
 		return pipe;
 	}
 
@@ -712,6 +730,7 @@ void free_pipe_info(struct pipe_inode_info *pipe)
 {
 	int i;
 
+	/* TODO(#2): pipe_adapt_release(pipe) here, before buffers is dropped */
 	(void) account_pipe_buffers(pipe->user, pipe->buffers, 0);
 	free_uid(pipe->user);
 	for (i = 0; i < pipe->buffers; i++) {
