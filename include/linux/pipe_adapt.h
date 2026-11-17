@@ -35,38 +35,87 @@ enum pipe_adapt_event {
 	PA_EV_MERGE,		/* small write merged into the last slot */
 };
 
-/* [1] owns. Cumulative values only, never reset (except occ_max). */
+/**
+ * struct pipe_adapt_stats - per-pipe signals, owned by [1]
+ *
+ * Kind: [cum] cumulative, never reset; [win] per decide window;
+ * [max] running maximum over the pipe's lifetime; [time] jiffies of the
+ * latest occurrence. Counters wrap; [2] computes window values as
+ * unsigned (st - snap), which stays correct across a wrap.
+ * "write end" = PA_EV_WRITE at pipe_write() out:, only when ret > 0;
+ * "read end" likewise for pipe_read(). "full-wait begin/end" =
+ * pipe_adapt_wait_begin/end(PA_EV_FULL_WAIT) around pipe_wait().
+ *
+ * @bytes_in:      bytes [cum]; write end
+ * @bytes_out:     bytes [cum]; read end
+ * @full_wait_ns:  ns [cum]; full-wait end (includes mutex re-acquire)
+ * @empty_wait_ns: ns [cum]; empty-wait end
+ * @full_waits:    count [cum]; full-wait end, one per pipe_wait() call
+ * @empty_waits:   count [cum]; empty-wait end, one per pipe_wait() call
+ * @eagain:        count [cum]; O_NONBLOCK writer hit full, wrote nothing
+ * @occ_max:       slots [win]; max nrbufs seen at write end, full-wait
+ *                 begin and EAGAIN. Reset by tick() after a window is
+ *                 decided; clamped to the new size by note_resize()
+ * @last_full:     [time]; full-wait begin
+ * @last_active:   [time]; write end and read end
+ *
+ * EXPERIMENTAL (#3), may be removed by [1] after the policy simulation;
+ * order matches the #3 table and the debug dump columns:
+ * @nb_partial:    count [cum]; O_NONBLOCK writer hit full after a
+ *                 partial write
+ * @empty_eagain:  count [cum]; O_NONBLOCK reader hit empty
+ * @write_calls:   count [cum]; write end (calls that moved data)
+ * @read_calls:    count [cum]; read end (calls that moved data)
+ * @full_rewaits:  count [cum]; full-wait end, pipe still full on wake-up
+ * @occ_sum:       slots [cum]; nrbufs added at each write end
+ * @occ_samples:   count [cum]; write ends; occ_sum / occ_samples is the
+ *                 mean occupancy per write (not time-weighted)
+ * @merges:        count [cum]; small write merged into the last slot
+ * @max_waiting_writers: writers [max]; waiting_writers at full-wait begin
+ * @resizes:       count [cum]; pipe_adapt_note_resize(), every resize incl.
+ *                 manual F_SETPIPE_SZ (global grow/shrink_count: auto only)
+ * @occ_max_life:  slots [max]; same points as @occ_max, never reset
+ * @t_created:     [time]; pipe_adapt_init()
+ */
 struct pipe_adapt_stats {
 	u64 bytes_in, bytes_out;
 	u64 full_wait_ns, empty_wait_ns;
-	u32 full_waits, empty_waits;	/* one per pipe_wait() call */
+	u32 full_waits, empty_waits;
 	u32 eagain;
-	u32 occ_max;			/* per window, reset after decide */
-	unsigned long last_full;	/* jiffies */
-	unsigned long last_active;	/* jiffies */
+	u32 occ_max;
+	unsigned long last_full;
+	unsigned long last_active;
 
-	/*
-	 * EXPERIMENTAL (#3): may be removed by [1] once the policy simulation
-	 * has picked its conditions. Order matches the #3 table.
-	 */
+	/* EXPERIMENTAL (#3) */
 	u32 nb_partial;
 	u32 empty_eagain;
-	u32 write_calls, read_calls;	/* calls that moved data */
-	u32 full_rewaits;		/* woke from a full wait, still full */
-	u64 occ_sum;			/* sum of nrbufs at end of each write */
+	u32 write_calls, read_calls;
+	u32 full_rewaits;
+	u64 occ_sum;
 	u32 occ_samples;
 	u32 merges;
 	u32 max_waiting_writers;
 	u32 resizes;
 	u32 occ_max_life;
-	unsigned long t_created;	/* jiffies */
+	unsigned long t_created;
 };
 
-struct pipe_adapt_state {		/* embedded in pipe_inode_info */
+/**
+ * struct pipe_adapt_state - embedded in pipe_inode_info, under pipe->mutex
+ * @st:            signals, written by [1]
+ * @snap:          copy of @st at the last decided window; [2] owns
+ * @t_last_decide: jiffies when [2] last decided a window; [2] owns.
+ *                 tick() resets @st.occ_max when this changes
+ * @user_set:      F_SETPIPE_SZ was used, pipe is excluded; [4] owns
+ * @test_alloc_flags:  PIPE_ADAPT_SELFTEST only: resize allocation fault
+ *                     injection (PIPE_ADAPT_TEST_*)
+ * @test_alloc_resume: PIPE_ADAPT_SELFTEST only: releases a paused resize
+ */
+struct pipe_adapt_state {
 	struct pipe_adapt_stats st;
-	struct pipe_adapt_stats snap;	/* [2] owns: snapshot of last window */
-	unsigned long t_last_decide;	/* [2] owns */
-	bool user_set;			/* [4] owns: F_SETPIPE_SZ was used */
+	struct pipe_adapt_stats snap;
+	unsigned long t_last_decide;
+	bool user_set;
 #ifdef PIPE_ADAPT_SELFTEST
 	atomic_t test_alloc_flags;
 	struct completion test_alloc_resume;
