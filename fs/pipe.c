@@ -385,6 +385,16 @@ pipe_read(struct kiocb *iocb, struct iov_iter *to)
 	return ret;
 }
 
+/*
+ * Test hook, compiled only with KCFLAGS=-DPIPE_ADAPT_SELFTEST (see
+ * tools/adapt/run_qemu_test.sh). ioctl(fd, PIPE_ADAPT_IOC_RESIZE, nr_slots)
+ * calls pipe_resize_locked() with no permission or limit checks, so it must
+ * never be enabled in a kernel that runs untrusted users.
+ */
+#ifdef PIPE_ADAPT_SELFTEST
+#define PIPE_ADAPT_IOC_RESIZE	_IO('P', 0x80)
+#endif
+
 static inline int is_packetized(struct file *file)
 {
 	return (file->f_flags & O_DIRECT) != 0;
@@ -544,6 +554,15 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 				state |= 2U;
 			__pipe_unlock(pipe);
 			return put_user(state, (__u32 __user *)arg);
+		}
+		case PIPE_ADAPT_IOC_RESIZE: {
+			/* test builds only: drive pipe_resize_locked() from userspace */
+			int ret;
+
+			__pipe_lock(pipe);
+			ret = pipe_resize_locked(pipe, arg);
+			__pipe_unlock(pipe);
+			return ret;
 		}
 #endif
 		case FIONREAD:
