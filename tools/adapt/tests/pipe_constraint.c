@@ -533,6 +533,8 @@ static void test_budgets(void)
 	      "restore original UID budget controls");
 }
 
+#include "pipe_constraint_reliability.h"
+
 static void restore_controls(void)
 {
 	if (write_number(0, 0) || write_number(1, 2) ||
@@ -589,6 +591,19 @@ int main(int argc, char **argv)
 			      "normal kernel exposes no automatic test ioctl");
 			check(owner_pages(p[0]) == UINT64_MAX,
 			      "normal kernel exposes no accounting test ioctl");
+			check(resize_request(p[0], FAULT_ARM,
+					     FAULT_FAIL) == -ENOTTY,
+			      "normal kernel exposes no allocation fault control");
+			check(ioctl(p[0], FAULT_RELEASE) == -1 &&
+			      errno == ENOTTY,
+			      "normal kernel exposes no allocation pause release");
+			errno = 0;
+			check(allocation_flags(p[0]) == UINT32_MAX &&
+			      errno == ENOTTY,
+			      "normal kernel exposes no allocation fault status");
+			check(ioctl(p[0], WAITING_WRITERS, &state) == -1 &&
+			      errno == ENOTTY,
+			      "normal kernel exposes no waiting-writer test query");
 		} else {
 			check(state_is(p[0], ALLOWED),
 			      "test observation ioctl available");
@@ -601,6 +616,7 @@ int main(int argc, char **argv)
 		test_size_constraints();
 		test_occupied_resize();
 		test_budgets();
+		test_reliability();
 	}
 	test_permissions();
 	restore_controls();

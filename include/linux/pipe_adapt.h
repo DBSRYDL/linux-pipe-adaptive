@@ -3,17 +3,31 @@
 #define _LINUX_PIPE_ADAPT_H
 
 #include <linux/types.h>
+#ifdef PIPE_ADAPT_SELFTEST
+#include <linux/completion.h>
+
+#define PIPE_ADAPT_TEST_FAIL	1U
+#define PIPE_ADAPT_TEST_PAUSE	2U
+#define PIPE_ADAPT_TEST_ENTERED	4U
+#define PIPE_ADAPT_TEST_TIMEOUT	8U
+#endif
 
 struct pipe_inode_info;
 
 /**
  * struct pipe_adapt_state - adaptive state owned by one pipe
  * @user_set: a successful F_SETPIPE_SZ permanently opted this pipe out
+ * @test_alloc_flags: selftest-only allocation fault state
+ * @test_alloc_resume: selftest-only allocation pause release
  *
  * Protected by pipe->mutex. Statistics resets must preserve user_set.
  */
 struct pipe_adapt_state {
 	bool user_set;
+#ifdef PIPE_ADAPT_SELFTEST
+	atomic_t test_alloc_flags;
+	struct completion test_alloc_resume;
+#endif
 };
 
 /**

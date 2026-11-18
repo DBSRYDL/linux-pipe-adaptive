@@ -7,7 +7,7 @@ resize entrypoint. This branch includes the resize owner's original helper and
 raw test ioctl as prerequisite commits (upstream `08825f5` and `2b0b13e`, locally
 cherry-picked as `fcf4ff238` and `90fcf46be`). Their author attribution is retained.
 The state-observation ioctl from day one was preserved when resolving the shared
-switch insertion. No changes have been pushed and no team agreement is implied.
+switch insertion. No team agreement is implied by these implementation choices.
 
 ## Entry points and locking
 
@@ -102,7 +102,7 @@ also does not evict existing capacity. Over-budget shrink remains permitted.
 
 ## Selftest interfaces and reproduction
 
-All four private ioctls are compiled only with PIPE_ADAPT_SELFTEST:
+All eight private ioctls are compiled only with PIPE_ADAPT_SELFTEST:
 
 | Request | Argument / result |
 | --- | --- |
@@ -110,6 +110,10 @@ All four private ioctls are compiled only with PIPE_ADAPT_SELFTEST:
 | `_IOR('P', 0x81, __u32)` | State bits: user_set=1, eligible=2 |
 | `_IO('P', 0x82)` | Actual constrained apply target slot count |
 | `_IOR('P', 0x83, __u64)` | Atomic creator accounting total, including reservations |
+| `_IO('P', 0x84)` | Arm next buffer-array allocation: fail=1, pause=2 |
+| `_IO('P', 0x85)` | Release the paused allocation without taking pipe->mutex |
+| `_IOR('P', 0x86, __u32)` | Allocation state: armed bits, entered=4, timeout=8 |
+| `_IOR('P', 0x87, __u32)` | Observe waiting_writers to prove writer blocking |
 
 Scalar resize arguments are checked before narrowing from unsigned long to
 unsigned int. The production build must expose none of these test interfaces.
@@ -131,22 +135,19 @@ existing feat/eval suite, overlay its tools in a separate verification checkout,
 reuse the current selftest kernel, and run its run_qemu_test.sh --no-build.
 Its raw resize tests can now be required instead of skipped.
 
-## Outstanding day-three and team work
+## Remaining team integration
 
+- Independent day-three reliability work is implemented in
+  `pipe-adaptive-constraint-reliability.md`, including allocation failures,
+  synchronized budget races, manual/automatic mixtures, lifecycle/data stress,
+  control races, and a negative mutation control.
 - Confirm root automatic-budget semantics and common accounting edits with the
   resize/policy owners. These are implemented defaults, not a recorded agreement.
-- Deterministically inject allocator failure and verify grow rollback and shrink
-  non-release, including a failure interleaved with another pipe's growth.
-- Exercise synchronized multi-pipe UID growth, mixed manual/automatic operations,
-  and concurrent control writes. Basic sequential accounting tests do not prove
-  these interleavings.
-- Verify automatic-path writer wakeup and lifecycle stress beyond the existing
-  raw/manual stress suite.
 - Connect policy's safe read/write hooks. Review lock ownership, pointer lifetime,
   optimization failure handling, and preservation of user_set during stats reset.
 - Consolidate test interfaces and harnesses with the evaluation owner, review the
-  final diff, and prepare a PR. No performance improvement is claimed by the
-  functional tests or software-emulated QEMU timings.
+  final diff, and use the prepared PR description. No performance improvement is
+  claimed by the functional tests or software-emulated QEMU timings.
 
 ## Validation recorded on 2026-11-18
 
@@ -168,5 +169,5 @@ Ubuntu WSL2, x86-64, GCC 9.5.0, QEMU 8.2 software emulation:
 
 These sequential budget checks and existing raw/manual stress tests do not
 replace the deterministic concurrent automatic-budget and allocation-failure
-tests listed above. Logs are in the locally ignored `.constraint-results/`
-directory with `day2-` prefixes; the day-one logs were preserved.
+tests recorded in the day-three report. Logs are in the locally ignored
+`.constraint-results/` directory with `day2-` prefixes; day-one logs were preserved.

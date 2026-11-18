@@ -37,7 +37,7 @@ if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
 	ACCEL=(-enable-kvm -cpu host)
 fi
 set +e
-timeout "${CONSTRAINT_TIMEOUT:-180}" qemu-system-x86_64 "${ACCEL[@]}" \
+timeout "${CONSTRAINT_TIMEOUT:-300}" qemu-system-x86_64 "${ACCEL[@]}" \
 	-kernel "$B/arch/x86/boot/bzImage" -initrd "$B/initramfs.cpio.gz" \
 	-append "console=ttyS0 panic=-1 oops=panic $INIT_ARGS" \
 	-m 1G -smp 2 -no-reboot -display none -monitor none -serial stdio \
@@ -48,6 +48,7 @@ grep -aE '^(#|ok |not ok |CONSTRAINT_TEST_RESULT)' "$B/qemu.log" || true
 BAD='BUG:|WARNING:|KASAN:|INFO: possible|Kernel panic|Oops:'
 BAD="$BAD|general protection fault"
 BAD="$BAD|sleeping function called from invalid context"
+BAD="$BAD|INFO: trying to register|DEBUG_LOCKS_WARN_ON|invalid opcode"
 if [ "$STATUS" -ne 0 ] || grep -aqE "$BAD" "$B/qemu.log" || \
 	! grep -aq '^CONSTRAINT_TEST_RESULT: PASS' "$B/qemu.log"; then
 	echo "RESULT: FAIL (see $B/qemu.log)"

@@ -576,6 +576,30 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 
 			return put_user(pages, (__u64 __user *)arg);
 		}
+		case _IO('P', 0x84):
+			if (arg & ~(unsigned long)(PIPE_ADAPT_TEST_FAIL |
+						 PIPE_ADAPT_TEST_PAUSE))
+				return -EINVAL;
+			__pipe_lock(pipe);
+			reinit_completion(&pipe->adapt.test_alloc_resume);
+			atomic_set(&pipe->adapt.test_alloc_flags, arg);
+			__pipe_unlock(pipe);
+			return 0;
+		case _IO('P', 0x85):
+			/* A paused allocator already holds pipe->mutex. */
+			complete(&pipe->adapt.test_alloc_resume);
+			return 0;
+		case _IOR('P', 0x86, __u32): {
+			__u32 flags;
+
+			flags = atomic_read(&pipe->adapt.test_alloc_flags);
+			return put_user(flags, (__u32 __user *)arg);
+		}
+		case _IOR('P', 0x87, __u32): {
+			__u32 writers = READ_ONCE(pipe->waiting_writers);
+
+			return put_user(writers, (__u32 __user *)arg);
+		}
 #endif
 		case FIONREAD:
 			__pipe_lock(pipe);
@@ -741,6 +765,10 @@ struct pipe_inode_info *alloc_pipe_info(void)
 		pipe->buffers = pipe_bufs;
 		pipe->user = user;
 		mutex_init(&pipe->mutex);
+#ifdef PIPE_ADAPT_SELFTEST
+		atomic_set(&pipe->adapt.test_alloc_flags, 0);
+		init_completion(&pipe->adapt.test_alloc_resume);
+#endif
 		return pipe;
 	}
 
@@ -1106,6 +1134,28 @@ unsigned int round_pipe_size(unsigned long size)
 	return roundup_pow_of_two(size);
 }
 
+#ifdef PIPE_ADAPT_SELFTEST
+/* One-shot failure/pause at the buffer-array allocation site. */
+static bool pipe_adapt_test_alloc_fail(struct pipe_inode_info *pipe)
+{
+	unsigned int flags = atomic_read(&pipe->adapt.test_alloc_flags);
+
+	if (!(flags & (PIPE_ADAPT_TEST_FAIL | PIPE_ADAPT_TEST_PAUSE)))
+		return false;
+	atomic_set(&pipe->adapt.test_alloc_flags,
+		   flags | PIPE_ADAPT_TEST_ENTERED);
+	if ((flags & PIPE_ADAPT_TEST_PAUSE) &&
+	    !wait_for_completion_timeout(&pipe->adapt.test_alloc_resume,
+					 30 * HZ)) {
+		atomic_set(&pipe->adapt.test_alloc_flags,
+			   PIPE_ADAPT_TEST_TIMEOUT);
+		return true;
+	}
+	atomic_set(&pipe->adapt.test_alloc_flags, 0);
+	return flags & PIPE_ADAPT_TEST_FAIL;
+}
+#endif
+
 /*
  * Replace the pipe buffer array with one of @nr_slots slots and copy the
  * buffers that are in use over. Purely mechanical: no permission checks, no
@@ -1128,6 +1178,10 @@ static int __pipe_resize_bufs(struct pipe_inode_info *pipe,
 	if (nr_slots < pipe->nrbufs)
 		return -EBUSY;
 
+#ifdef PIPE_ADAPT_SELFTEST
+	if (pipe_adapt_test_alloc_fail(pipe))
+		return -ENOMEM;
+#endif
 	bufs = kcalloc(nr_slots, sizeof(*bufs),
 		       GFP_KERNEL_ACCOUNT | __GFP_NOWARN);
 	if (unlikely(!bufs))
