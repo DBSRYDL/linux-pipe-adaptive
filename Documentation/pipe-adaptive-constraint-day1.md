@@ -1,5 +1,8 @@
 # Adaptive pipe constraints: day-one implementation and handoff
 
+Historical report for commit `926ad2207`. The subsequent day-two implementation
+and current integration contract are described in `pipe-adaptive-constraints.md`.
+
 Branch: `feat/pipe-constraints`, based on vanilla `main` at `6a0d8f9`.
 
 ## Implemented

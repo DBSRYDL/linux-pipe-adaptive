@@ -393,6 +393,7 @@ pipe_read(struct kiocb *iocb, struct iov_iter *to)
  */
 #ifdef PIPE_ADAPT_SELFTEST
 #define PIPE_ADAPT_IOC_RESIZE	_IO('P', 0x80)
+#define PIPE_ADAPT_IOC_APPLY	_IO('P', 0x82)
 #endif
 
 static inline int is_packetized(struct file *file)
@@ -555,14 +556,25 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			__pipe_unlock(pipe);
 			return put_user(state, (__u32 __user *)arg);
 		}
-		case PIPE_ADAPT_IOC_RESIZE: {
-			/* test builds only: drive pipe_resize_locked() from userspace */
+		case PIPE_ADAPT_IOC_RESIZE:
+		case PIPE_ADAPT_IOC_APPLY: {
+			/* Drive the raw or constrained path in test builds. */
 			int ret;
 
+			if (arg > UINT_MAX)
+				return -EINVAL;
 			__pipe_lock(pipe);
-			ret = pipe_resize_locked(pipe, arg);
+			if (cmd == PIPE_ADAPT_IOC_APPLY)
+				ret = pipe_adapt_apply_locked(pipe, arg);
+			else
+				ret = pipe_resize_locked(pipe, arg);
 			__pipe_unlock(pipe);
 			return ret;
+		}
+		case _IOR('P', 0x83, __u64): {
+			__u64 pages = atomic_long_read(&pipe->user->pipe_bufs);
+
+			return put_user(pages, (__u64 __user *)arg);
 		}
 #endif
 		case FIONREAD:
@@ -1149,42 +1161,103 @@ static int __pipe_resize_bufs(struct pipe_inode_info *pipe,
 	return 0;
 }
 
-/**
- * pipe_resize_locked - resize a pipe from a context that holds pipe->mutex
- * @pipe: the pipe to resize
- * @nr_slots: new number of buffer slots, a power of two
- *
- * Used by the adaptive sizing code (fs/pipe_adapt.c). Does the per-user
- * accounting and the buffer array replacement, and nothing else: the caller
- * has already decided that this size is allowed (limits, user-set pipes).
- *
- * Returns 0 on success (also when the size is unchanged), -EINVAL for a bad
- * size, -EBUSY when the pipe holds more than @nr_slots buffers, or -ENOMEM.
- * On failure the pipe and the accounting are left as they were.
- */
-int pipe_resize_locked(struct pipe_inode_info *pipe, unsigned int nr_slots)
+enum pipe_resize_mode {
+	PIPE_RESIZE_RAW,
+	PIPE_RESIZE_MANUAL,
+	PIPE_RESIZE_AUTO,
+};
+
+static bool pipe_resize_target_valid(unsigned int nr_slots)
+{
+	return nr_slots && is_power_of_2(nr_slots) &&
+		nr_slots <= ((1U << 31) >> PAGE_SHIFT);
+}
+
+/* One accounting owner for manual, automatic and raw test requests. */
+static int pipe_resize_accounted_locked(struct pipe_inode_info *pipe,
+				       unsigned int nr_slots,
+				       enum pipe_resize_mode mode)
 {
 	unsigned int old_slots = pipe->buffers;
+	unsigned long user_bufs;
 	int ret;
 
 	lockdep_assert_held(&pipe->mutex);
 
-	if (!nr_slots || !is_power_of_2(nr_slots))
+	if (!pipe_resize_target_valid(nr_slots))
 		return -EINVAL;
 	if (nr_slots == old_slots)
 		return 0;
 
-	(void) account_pipe_buffers(pipe->user, old_slots, nr_slots);
+	if (nr_slots > old_slots) {
+		/* Reserve first; different pipes can charge the same UID. */
+		user_bufs = account_pipe_buffers(pipe->user, old_slots,
+						nr_slots);
+		if ((mode == PIPE_RESIZE_AUTO ||
+		     (mode == PIPE_RESIZE_MANUAL && is_unprivileged_user())) &&
+		    (too_many_pipe_buffers_soft(user_bufs) ||
+		     too_many_pipe_buffers_hard(user_bufs))) {
+			ret = -EPERM;
+			goto revert_growth;
+		}
+	}
+
 	ret = __pipe_resize_bufs(pipe, nr_slots);
 	if (ret) {
-		(void) account_pipe_buffers(pipe->user, nr_slots, old_slots);
+		if (nr_slots > old_slots)
+			goto revert_growth;
 		return ret;
 	}
 
+	/* Failed shrinks must never lend budget to a concurrent grow. */
+	if (nr_slots < old_slots)
+		(void) account_pipe_buffers(pipe->user, old_slots, nr_slots);
+
 	/* More room: let writers that sleep on the full pipe try again. */
-	if (nr_slots > old_slots)
+	if (nr_slots > old_slots && mode != PIPE_RESIZE_MANUAL)
 		wake_up_interruptible(&pipe->wait);
 	return 0;
+
+revert_growth:
+	(void) account_pipe_buffers(pipe->user, nr_slots, old_slots);
+	return ret;
+}
+
+/**
+ * pipe_resize_locked - raw resize with accounting, without authorization
+ * @pipe: pipe whose mutex is held by the caller
+ * @nr_slots: new nonzero power-of-two capacity, within the byte-size type limit
+ *
+ * Retained for the resize module and raw selftests. This bypasses opt-outs and
+ * budgets. Automatic policy callers must use pipe_adapt_apply_locked().
+ * Returns 0 on success/no change, -EINVAL, -EBUSY or -ENOMEM on failure.
+ */
+int pipe_resize_locked(struct pipe_inode_info *pipe, unsigned int nr_slots)
+{
+	return pipe_resize_accounted_locked(pipe, nr_slots, PIPE_RESIZE_RAW);
+}
+
+/**
+ * pipe_adapt_apply_locked - constrain, charge and execute an automatic request
+ * @pipe: pipe whose mutex is held by the caller
+ * @requested_slots: desired nonzero power-of-two capacity in slots
+ *
+ * Returns 0 on success or a deferred request, -EINVAL for malformed requests,
+ * -EPERM for budget denial, or the mechanical resize error. Automatic grows
+ * obey the creator's soft/hard budgets regardless of the caller's privileges.
+ * An error never changes the pipe's capacity, data or net accounting.
+ * Callers must preserve the original read/write result on optimization failure.
+ */
+int pipe_adapt_apply_locked(struct pipe_inode_info *pipe,
+			    unsigned int requested_slots)
+{
+	unsigned int target;
+
+	lockdep_assert_held(&pipe->mutex);
+	if (!pipe_resize_target_valid(requested_slots))
+		return -EINVAL;
+	target = pipe_adapt_constrain(pipe, requested_slots);
+	return pipe_resize_accounted_locked(pipe, target, PIPE_RESIZE_AUTO);
 }
 
 /*
@@ -1194,8 +1267,7 @@ int pipe_resize_locked(struct pipe_inode_info *pipe, unsigned int nr_slots)
 static long pipe_set_size(struct pipe_inode_info *pipe, unsigned long arg)
 {
 	unsigned int size, nr_pages;
-	unsigned long user_bufs;
-	long ret = 0;
+	int ret;
 
 	size = round_pipe_size(arg);
 	nr_pages = size >> PAGE_SHIFT;
@@ -1211,28 +1283,15 @@ static long pipe_set_size(struct pipe_inode_info *pipe, unsigned long arg)
 	 * if the user is currently over a limit.
 	 */
 	if (nr_pages > pipe->buffers &&
-			size > pipe_max_size && !capable(CAP_SYS_RESOURCE))
+			size > READ_ONCE(pipe_max_size) &&
+			!capable(CAP_SYS_RESOURCE))
 		return -EPERM;
 
-	user_bufs = account_pipe_buffers(pipe->user, pipe->buffers, nr_pages);
-
-	if (nr_pages > pipe->buffers &&
-			(too_many_pipe_buffers_hard(user_bufs) ||
-			 too_many_pipe_buffers_soft(user_bufs)) &&
-			is_unprivileged_user()) {
-		ret = -EPERM;
-		goto out_revert_acct;
-	}
-
-	ret = __pipe_resize_bufs(pipe, nr_pages);
+	ret = pipe_resize_accounted_locked(pipe, nr_pages, PIPE_RESIZE_MANUAL);
 	if (ret)
-		goto out_revert_acct;
+		return ret;
 
 	return nr_pages * PAGE_SIZE;
-
-out_revert_acct:
-	(void) account_pipe_buffers(pipe->user, nr_pages, pipe->buffers);
-	return ret;
 }
 
 /*
