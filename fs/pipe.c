@@ -533,6 +533,19 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	int count, buf, nrbufs;
 
 	switch (cmd) {
+#ifdef PIPE_ADAPT_SELFTEST
+		/* State observation is available in selftest builds only. */
+		case _IOR('P', 0x81, __u32): {
+			__u32 state;
+
+			__pipe_lock(pipe);
+			state = pipe->adapt.user_set ? 1U : 0U;
+			if (pipe_adapt_allowed_locked(pipe))
+				state |= 2U;
+			__pipe_unlock(pipe);
+			return put_user(state, (__u32 __user *)arg);
+		}
+#endif
 		case FIONREAD:
 			__pipe_lock(pipe);
 			count = 0;
@@ -1174,6 +1187,8 @@ long pipe_fcntl(struct file *file, unsigned int cmd, unsigned long arg)
 	switch (cmd) {
 	case F_SETPIPE_SZ:
 		ret = pipe_set_size(pipe, arg);
+		if (ret >= 0)
+			pipe->adapt.user_set = true;
 		break;
 	case F_GETPIPE_SZ:
 		ret = pipe->buffers * PAGE_SIZE;
