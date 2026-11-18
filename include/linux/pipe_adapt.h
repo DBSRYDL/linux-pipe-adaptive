@@ -33,5 +33,9 @@ struct pipe_adapt_config {
 
 void pipe_adapt_get_config(struct pipe_adapt_config *config);
 bool pipe_adapt_allowed_locked(struct pipe_inode_info *pipe);
+unsigned int pipe_adapt_constrain(struct pipe_inode_info *pipe,
+				 unsigned int requested_slots);
+int pipe_adapt_apply_locked(struct pipe_inode_info *pipe,
+			    unsigned int requested_slots);
 
 #endif /* _LINUX_PIPE_ADAPT_H */

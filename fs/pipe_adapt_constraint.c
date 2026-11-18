@@ -48,6 +48,52 @@ bool pipe_adapt_allowed_locked(struct pipe_inode_info *pipe)
 	return config.enabled && !pipe->adapt.user_set;
 }
 
+/**
+ * pipe_adapt_constrain - bound an automatic request without reserving budget
+ * @pipe: pipe whose mutex is held by the caller
+ * @requested_slots: requested nonzero power-of-two capacity in slots
+ *
+ * Returns the current capacity to defer an ineligible, invalid or infeasible
+ * request. Never reverses the requested direction or discards occupied slots.
+ * The returned capacity is not a budget authorization; the apply entrypoint
+ * reserves the creator's budget before committing the resize.
+ */
+unsigned int pipe_adapt_constrain(struct pipe_inode_info *pipe,
+				 unsigned int requested_slots)
+{
+	struct pipe_adapt_config config;
+	unsigned int current_slots = pipe->buffers;
+	unsigned int upper, lower, target;
+
+	lockdep_assert_held(&pipe->mutex);
+	pipe_adapt_get_config(&config);
+	if (!config.enabled || pipe->adapt.user_set ||
+	    !requested_slots || !is_power_of_2(requested_slots) ||
+	    requested_slots > PIPE_ADAPT_MAX_PAGES ||
+	    requested_slots == current_slots)
+		return current_slots;
+
+	upper = READ_ONCE(pipe_max_size) >> PAGE_SHIFT;
+	if (!upper)
+		return current_slots;
+	upper = min_t(unsigned int, config.max_pages,
+		      rounddown_pow_of_two(upper));
+	if (config.min_pages > upper)
+		return current_slots;
+
+	lower = config.min_pages;
+	if (requested_slots < current_slots)
+		lower = max_t(unsigned int, lower,
+			      roundup_pow_of_two(max(pipe->nrbufs, 1U)));
+	if (lower > upper)
+		return current_slots;
+	target = clamp(requested_slots, lower, upper);
+	if ((requested_slots > current_slots && target <= current_slots) ||
+	    (requested_slots < current_slots && target >= current_slots))
+		return current_slots;
+	return target;
+}
+
 #ifdef CONFIG_SYSCTL
 static DEFINE_MUTEX(pipe_adapt_sysctl_mutex);
 
