@@ -146,3 +146,11 @@ x509.genkey
 
 # Clang's compilation database file
 /compile_commands.json
+
+# Adaptive pipe build outputs and local verification evidence
+/.adapt-build/
+/.constraint-build/
+/.constraint-results/
+/tools/adapt/logs/
+/tools/adapt/__pycache__/
+/tools/adapt/tests/__pycache__/

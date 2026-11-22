@@ -568,7 +568,8 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 
 			__pipe_lock(pipe);
 			state = pipe->adapt.user_set ? 1U : 0U;
-			if (pipe_adapt_allowed_locked(pipe))
+			if (!pipe->adapt.user_set &&
+			    pipe_adapt_config_enabled())
 				state |= 2U;
 			__pipe_unlock(pipe);
 			return put_user(state, (__u32 __user *)arg);
@@ -582,7 +583,7 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 				return -EINVAL;
 			__pipe_lock(pipe);
 			if (cmd == PIPE_ADAPT_IOC_APPLY)
-				ret = pipe_adapt_apply_locked(pipe, arg);
+				ret = pipe_adapt_resize_locked(pipe, arg);
 			else
 				ret = pipe_resize_locked(pipe, arg);
 			__pipe_unlock(pipe);
@@ -616,6 +617,16 @@ static long pipe_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			__u32 writers = READ_ONCE(pipe->waiting_writers);
 
 			return put_user(writers, (__u32 __user *)arg);
+		}
+		case _IO('P', 0x88): {
+			int allowed;
+
+			if (arg > UINT_MAX)
+				return -EINVAL;
+			__pipe_lock(pipe);
+			allowed = pipe_adapt_allowed(pipe, arg);
+			__pipe_unlock(pipe);
+			return allowed;
 		}
 #endif
 		case FIONREAD:
@@ -1282,6 +1293,8 @@ static int pipe_resize_accounted_locked(struct pipe_inode_info *pipe,
 	if (nr_slots < old_slots)
 		(void) account_pipe_buffers(pipe->user, old_slots, nr_slots);
 
+	pipe_adapt_note_resize(pipe, old_slots, nr_slots);
+
 	/* More room: let writers that sleep on the full pipe try again. */
 	if (nr_slots > old_slots && mode != PIPE_RESIZE_MANUAL)
 		wake_up_interruptible(&pipe->wait);
@@ -1298,7 +1311,7 @@ revert_growth:
  * @nr_slots: new nonzero power-of-two capacity, within the byte-size type limit
  *
  * Retained for the resize module and raw selftests. This bypasses opt-outs and
- * budgets. Automatic policy callers must use pipe_adapt_apply_locked().
+ * budgets. Automatic policy callers must use pipe_adapt_resize_locked().
  * Returns 0 on success/no change, -EINVAL, -EBUSY or -ENOMEM on failure.
  */
 int pipe_resize_locked(struct pipe_inode_info *pipe, unsigned int nr_slots)
@@ -1306,26 +1319,9 @@ int pipe_resize_locked(struct pipe_inode_info *pipe, unsigned int nr_slots)
 	return pipe_resize_accounted_locked(pipe, nr_slots, PIPE_RESIZE_RAW);
 }
 
-/**
- * pipe_adapt_apply_locked - constrain, charge and execute an automatic request
- * @pipe: pipe whose mutex is held by the caller
- * @requested_slots: desired nonzero power-of-two capacity in slots
- *
- * Returns 0 on success or a deferred request, -EINVAL for malformed requests,
- * -EPERM for budget denial, or the mechanical resize error. Automatic grows
- * obey the creator's soft/hard budgets regardless of the caller's privileges.
- * An error never changes the pipe's capacity, data or net accounting.
- * Callers must preserve the original read/write result on optimization failure.
- */
-int pipe_adapt_apply_locked(struct pipe_inode_info *pipe,
-			    unsigned int requested_slots)
+/* Final UID reservation check; called by the shared adaptive wrapper. */
+int pipe_resize_auto_locked(struct pipe_inode_info *pipe, unsigned int target)
 {
-	unsigned int target;
-
-	lockdep_assert_held(&pipe->mutex);
-	if (!pipe_resize_target_valid(requested_slots))
-		return -EINVAL;
-	target = pipe_adapt_constrain(pipe, requested_slots);
 	return pipe_resize_accounted_locked(pipe, target, PIPE_RESIZE_AUTO);
 }
 

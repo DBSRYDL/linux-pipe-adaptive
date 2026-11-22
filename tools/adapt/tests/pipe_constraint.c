@@ -23,8 +23,8 @@
 
 static const char *const controls[] = {
 	"/proc/sys/fs/pipe-adaptive",
-	"/proc/sys/fs/pipe-adaptive-min-pages",
-	"/proc/sys/fs/pipe-adaptive-max-pages",
+	"/proc/sys/fs/pipe-adaptive-min-slots",
+	"/proc/sys/fs/pipe-adaptive-max-slots",
 };
 static int count, failures, observe, saved[3];
 
@@ -126,7 +126,9 @@ static void test_controls(void)
 	rejected(0, "2", "reject enabled=2 without changing settings");
 	rejected(0, "-1", "reject negative enabled value");
 	rejected(1, "0", "reject zero minimum");
-	rejected(1, "1", "reject single-slot automatic minimum");
+	check(write_number(1, 1) == 0 && read_control(1) == 1 &&
+	      write_number(1, 2) == 0,
+	      "team interface accepts a one-slot minimum");
 	rejected(1, "3", "reject non-power-of-two minimum");
 	rejected(1, "512", "reject minimum above maximum");
 	rejected(2, "0", "reject zero maximum");
@@ -336,7 +338,9 @@ static void test_size_constraints(void)
 	      resize_request(p[1], APPLY_IOCTL, 64) == 0 &&
 	      capacity(p[0]) == 8,
 	      "pipe-max-size constrains automatic root grow");
-	check(write_number(1, 16) == 0 &&
+	check(write_path_number(max_path, original_max) == 0 &&
+	      write_number(1, 16) == 0 &&
+	      write_path_number(max_path, 8 * sysconf(_SC_PAGESIZE)) == 0 &&
 	      resize_request(p[1], APPLY_IOCTL, 64) == 0 &&
 	      capacity(p[0]) == 8 &&
 	      resize_request(p[1], APPLY_IOCTL, 2) == 0 &&
@@ -534,6 +538,7 @@ static void test_budgets(void)
 }
 
 #include "pipe_constraint_reliability.h"
+#include "pipe_constraint_interface.h"
 
 static void restore_controls(void)
 {
@@ -554,8 +559,11 @@ int main(int argc, char **argv)
 
 		mkdir("/dev", 0755);
 		mkdir("/proc", 0755);
+		mkdir("/sys", 0755);
 		mount("devtmpfs", "/dev", "devtmpfs", 0, NULL);
 		mount("proc", "/proc", "proc", 0, NULL);
+		mount("sysfs", "/sys", "sysfs", 0, NULL);
+		mount("debugfs", "/sys/kernel/debug", "debugfs", 0, NULL);
 		console = open("/dev/console", O_RDWR);
 		if (console >= 0) {
 			dup2(console, STDIN_FILENO);
@@ -618,6 +626,8 @@ int main(int argc, char **argv)
 		test_budgets();
 		test_reliability();
 	}
+	test_shared_interface();
+	test_tick_integration();
 	test_permissions();
 	restore_controls();
 done:

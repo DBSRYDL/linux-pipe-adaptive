@@ -1,0 +1,29 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-2.0
+BB=/bin/busybox
+$BB mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+$BB mount -t proc proc /proc || exit 1
+$BB mount -t sysfs sysfs /sys || exit 1
+$BB mount -t debugfs debugfs /sys/kernel/debug || exit 1
+failed=0
+for mode in off on; do
+    value=0
+    [ "$mode" = on ] && value=1
+    echo "$value" >/proc/sys/fs/pipe-adaptive || failed=1
+    /bin/pipe_common_smoke "$mode" || failed=1
+done
+echo 0 >/proc/sys/fs/pipe-adaptive
+case " $($BB cat /proc/cmdline) " in
+    *" adapt.selftest=1 "*) /bin/pipe_constraint || failed=1 ;;
+    *) /bin/pipe_constraint --expect-no-selftest || failed=1 ;;
+esac
+if [ "$failed" = 0 ]; then
+    echo 'ADAPT_TEST_RESULT: PASS'
+else
+    echo 'ADAPT_TEST_RESULT: FAIL'
+fi
+$BB sync
+# This minimal guest has no ACPI. Reboot with QEMU -no-reboot exits reliably.
+$BB reboot -f
+while :; do $BB sleep 1; done

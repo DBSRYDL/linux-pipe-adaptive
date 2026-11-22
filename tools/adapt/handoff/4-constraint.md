@@ -1,144 +1,91 @@
-# Handoff 4 — 제약 처리 (+ QEMU 테스트 인프라)
+# Handoff 4 — 제약 처리와 공용 QEMU 인프라 (C안)
 
-| 항목 | 내용 |
-|---|---|
-| 담당 | 김대준 |
-| 브랜치 | `feat/constraint` (테스트 인프라도 이 브랜치에서 → 먼저 따로 PR) |
-| 마감 | **QEMU 테스트 인프라: 최우선** (다른 모든 merge의 조건). 제약 처리: 팀 합의 |
-| 앞 단계 | [2] 결정 정책 (최성욱) |
-| 뒤 단계 | [3] resize 실행 (이윤교) |
+담당: 김대준. 작업 브랜치: `feat/pipe-constraints`.
+PR #6 합의 문서와 `feat/signal` stub을 의존성으로 포함한다.
+팀 최종 리뷰·정책 및 신호 수집 구현 병합은 별도다.
 
-```
-[1 신호] ─▶ [2 정책] ──target──▶ [4 제약] ──허용/불허──▶ [3 resize]
-                                  ▲ 여기
-```
-
----
-
-## 1. 해야 할 일
-
-### A. QEMU 테스트 인프라 (최우선)
-
-stub 이후의 모든 PR이 이 스크립트를 통과해야 merge된다.
-
-- [ ] `tools/adapt/config-test` — `x86_64_defconfig` 기반 + `CONFIG_DEBUG_FS`, `CONFIG_PROVE_LOCKING`, `CONFIG_KASAN`, `CONFIG_DEBUG_ATOMIC_SLEEP`, `CONFIG_DEVTMPFS(_MOUNT)`, `CONFIG_BLK_DEV_INITRD`, `CONFIG_SERIAL_8250_CONSOLE`
-- [ ] `tools/adapt/config-perf` — 위 설정에서 디버그 3종(`PROVE_LOCKING`, `KASAN`, `DEBUG_ATOMIC_SLEEP`)을 끔. `CONFIG_DEBUG_FS`는 유지 (카운터를 읽어야 함)
-- [ ] `tools/adapt/initramfs/` — busybox(static) + 테스트 바이너리(static) + `/init`
-- [ ] smoke test (C, static 링크) — README §8 기준
-  1. 대용량 pipeline: 256 MiB 전송, 체크섬 일치
-  2. `F_SETPIPE_SZ` / `F_GETPIPE_SZ`: 설정한 값과 조회한 값 일치, 일반 사용자 상한 EPERM
-  3. `O_NONBLOCK` writer: full이면 EAGAIN
-  4. writer 4 + reader 4가 한 pipe에 동시 접근, 데이터 누락 없음
-  5. (각 모듈이 PR로 추가) resize 무결성, 제약 시나리오 등
-- [ ] `/init` 흐름: `mount proc/sys/debugfs` → `pipe-adaptive=0`으로 전체 실행 → `=1`로 전체 실행 → 결과마다 `ADAPT_TEST PASS name` / `FAIL name` 출력 → `poweroff -f`
-- [ ] `tools/adapt/run_qemu_test.sh`
-  ```
-  qemu-system-x86_64 -kernel arch/x86/boot/bzImage -initrd <cpio> \
-    -append "console=ttyS0 panic=-1 oops=panic" -nographic -no-reboot \
-    -m 1G -smp 4 [-enable-kvm 가능하면]   (timeout 300s)
-  ```
-  serial 로그에서 판정한다. FAIL이 하나라도 있거나 PASS 개수가 모자라거나, `BUG:`·`WARNING:`·`possible circular locking`·`KASAN:`이 보이면 exit 1. 로그는 `tools/adapt/logs/`에 저장.
-- [ ] 사용법을 `tools/adapt/README.md`에 정리
-
-### B. 제약 처리 구현
-
-- [ ] `pipe_adapt_allowed(p, target)` (§4 규칙)
-- [ ] `pipe_fcntl()` hook: `F_SETPIPE_SZ`가 성공(반환값 > 0)하면 `p->adapt.user_set = true`
-- [ ] sysctl `fs.pipe-adaptive-min-slots`, `fs.pipe-adaptive-max-slots`
-  - 값 검증 handler: 2의 거듭제곱, `1 ≤ min ≤ max ≤ pipe_max_size / PAGE_SIZE`(기본 256)
-- [ ] 불허 카운터: `denied_range`, `denied_budget` (README의 `denied_count`를 둘로 나눔)
-- [ ] (제안, 팀 합의 필요) **초기 크기** sysctl `fs.pipe-adaptive-init-slots` — §7 참고
-
----
-
-## 2. 수정할 파일
-
-| 파일 | 위치 | 내용 |
-|---|---|---|
-| `fs/pipe_adapt.c` | | `pipe_adapt_allowed()`, min/max sysctl과 검증 handler, 카운터 |
-| `fs/pipe.c` | `pipe_fcntl()` L1176 `case F_SETPIPE_SZ:` | 성공 시 `user_set = true` (1줄) |
-| `fs/pipe.c` | `alloc_pipe_info()` L666 | (init-slots 채택 시) 초기 슬롯 수를 hook으로 결정 |
-| `tools/adapt/*` | 신규 | config 2종, initramfs, smoke test, `run_qemu_test.sh`, `README.md` |
-
-`too_many_pipe_buffers_soft/hard()`, `is_unprivileged_user()`는 `pipe.c`의 static 함수다. 하지만 기준값 `pipe_user_pages_soft/hard`는 이미 extern 전역이다. 그래서 `pipe.c`를 고치지 않고 `pipe_adapt.c`에서 같은 비교를 다시 구현하는 쪽을 권장한다.
-
----
-
-## 3. 이전 단계에서 받는 정보 (입력)
+## 입력과 책임
 
 ```c
-bool pipe_adapt_allowed(struct pipe_inode_info *p, unsigned int target);
+bool pipe_adapt_allowed(struct pipe_inode_info *p, unsigned int original_target);
+int pipe_adapt_resize_locked(struct pipe_inode_info *p, unsigned int original_target);
 ```
 
-| 값 | 출처 | 비고 |
-|---|---|---|
-| `target` | [2] | 2의 거듭제곱. `!= p->buffers`일 때만 호출됨 |
-| `p->buffers` | pipe | 현재 슬롯 수 |
-| `p->user->pipe_bufs` | 계정 ([3]이 갱신) | 읽기만 |
-| `p->adapt.user_set` | 본인 (`pipe_fcntl` hook) | |
-| sysctl | `min/max-slots`, `pipe_user_pages_soft/hard`, `pipe_max_size` | |
+두 함수 모두 `pipe->mutex` 보유 상태에서 호출한다. 단위는 슬롯 수이며
+입력은 0이 아닌 2의 거듭제곱이다. 정책은 원하는 크기를 전달한다.
 
-**추상화**: [4]는 target이 어떤 조건에서 나왔는지 모른다. "이 크기가 지금 허용되는가"만 본다.
+1. allowed는 on/off와 user_set을 확인하고 target을 범위·점유량 안으로
+   clamp한 **실효 크기**로 사전 판단한다. 범위 밖 원래 target도 조정 후
+   실현 가능하면 허용한다. 확장·축소의 방향은 뒤집지 않는다.
+2. [4]는 pipe 상태나 UID 계정을 바꾸지 않는다. 전역 불허 카운터만
+   갱신한다. true는 예약이 아니며 최종 성공을 보장하지 않는다.
+3. resize에 **원래 target을 그대로** 넘긴다. 실행 함수가 크기를 다시
+   조정하고 [3] 공통 helper로 grow 증가분을 원자적으로 예약한 후 제한을
+   최종 검사한다. 예전의 판단-갱신 사이 race 허용은 폐기한다.
+4. grow 거절·실패는 예약 복구, shrink는 실제 ring 교체 성공 후에만 차감.
+   다른 pipe가 실패한 축소의 임시 예산을 빌릴 수 없어야 한다.
 
----
+회계는 `fs/pipe.c` [3] 공통 트랜잭션만 변경한다. 자동 grow는 root에도
+soft/hard 제한을 적용하고, 기존 수동 설정 capability 예외는 유지한다.
+예산은 현재 호출자가 아닌 생성자 `p->user` 소유다. 제한 0은 무제한이며
+정확히 제한값에 도달하는 것은 허용한다.
 
-## 4. 다음 단계로 넘기는 정보 (출력) — 판단 규칙
+## 사용자 보호와 크기 범위
 
-`true`면 [3]이 실행하고, `false`면 이번 window는 끝난다. **상태를 바꾸지 않는다** (계정 반영은 [3]).
+- 성공한 F_SETPIPE_SZ는 같은 크기 지정도 포함해 user_set=true. 실패는
+  기존 플래그를 유지한다. dup/fork의 FD가 같은 상태를 공유한다.
+- min/max-slots는 2의 거듭제곱, `1 ≤ min ≤ max ≤ pipe_max_size/PAGE_SIZE`.
+- 임시 기본값은 min=2, max=1 MiB/PAGE_SIZE. baseline 후 조정 가능.
+- pipe-max-size가 나중에 내려가 유효 범위가 없으면 보류한다. 설정 변경은
+  snapshot 의미이며 기존 pipe를 순회하거나 강제 변경하지 않는다.
+- 점유 19슬롯, 현재 64, target=8이면 범위 안에서 32로 부분 축소한다.
+- 통계 reset 때 user_set과 selftest completion을 memset으로 지우지 않는다.
+  pipe_adapt_init은 생성 시에만 호출한다.
 
-| 순서 | 규칙 | 결과 |
-|---|---|---|
-| 1 | `p->adapt.user_set` | false (tick에서도 걸러지지만 이중 안전장치) |
-| 2 | `target < min_slots` 또는 `target > max_slots` | false, `denied_range`++ |
-| 3 | shrink (`target < p->buffers`) | **true** (budget 검사 불필요) |
-| 4 | grow: `예상 = pipe_bufs - p->buffers + target` | |
-| 4a | `hard 한도 > 0 && 예상 > hard` | false, `denied_budget`++ |
-| 4b | `soft 한도 > 0 && 예상 > soft` | false, `denied_budget`++ |
-| 5 | 그 외 | true |
+## 배치와 공용 흐름
 
-- 판단과 실행 사이의 race(다른 pipe가 동시에 계정을 늘림)는 vanilla `pipe_set_size()`와 같은 수준이라 1차에서 허용한다.
-- 점유량보다 작은 shrink(EBUSY)는 여기서 거르지 않는다 → [3]이 처리.
+- `fs/pipe_adapt.c`: 공용 tick·정책/신호 stub·제약 판단·clamp·자동 실행
+  wrapper, 단일 sysctl 테이블과 atomic64 debugfs 카운터.
+- `fs/pipe.c`: I/O/초기화 hook, ring·공통 회계, F_SETPIPE_SZ 보호.
+  실패 주입·ioctl은 PIPE_ADAPT_SELFTEST 전용.
+- `pipe_adapt.h`: stats/snap/t_last_decide/user_set 공용 상태 정의 한 곳.
+- `pipe_adapt_constraint.c`, 중복 sysctl, `-pages` 별칭은 제거한다.
 
----
+tick은 decide → allowed → resize를 호출하며 최적화 실패로 I/O 반환값을
+바꾸지 않는다. 실제 신호·정책 알고리즘은 아직 stub이다. selftest index=99
+오실레이터만 실제 read/write hook 경로를 검증하기 위해 제공한다.
 
-## 5. 실험·검증
+## 관측
 
-제약 처리는 성능 실험 대상이 아니다. 시나리오별 **기능 검증**을 한다. 아래를 smoke test에 추가한다 (오실레이터 정책 `pipe-adaptive-grow=99` 사용).
+`/sys/kernel/debug/pipe_adapt/`:
 
-| 시나리오 | 설정 | 통과 조건 |
-|---|---|---|
-| 사용자 설정 제외 | pipe에 `F_SETPIPE_SZ(128 KiB)` 후 오실레이터 | 크기가 128 KiB 그대로, `grow/shrink_count` 변화 없음 |
-| 범위 제한 | `min=4`, `max=32` | 크기가 항상 4–32 슬롯, `denied_range` > 0 |
-| per-UID soft | 일반 사용자(uid 1000), `pipe-user-pages-soft`를 작게 설정 후 pipe 여러 개를 grow | 합계가 soft를 넘지 않음, `denied_budget` > 0 |
-| per-UID hard | 위와 같고 hard 기준 | 동일 |
-| shrink는 항상 허용 | budget 초과 상태에서 shrink | 성공 |
-| sysctl 검증 | `min-slots=3`, `min > max` 등 잘못된 값 | 쓰기가 거부됨(EINVAL), 값 유지 |
+- grow_count/shrink_count: 성공한 크기 변경. 공통 callback에서 수동·raw도 포함.
+- denied_count = denied_range + denied_budget.
+- denied_range: 형식·범위상 불가능한 요청. off/user_set/동일 크기는 제외.
+- denied_budget: 사전 거절 또는 최종 예약 거절을 각각 1회 기록.
+  사전 거절은 뒤 단계로 진행하지 않아 동일 거절의 중복 집계가 없다.
+- ebusy_count/enomem_count: 자동 실행의 기계 계층 오류.
+- decide_count: window가 지나 실제 결정 함수를 호출한 횟수.
 
-initramfs에서 일반 사용자로 실행하려면 busybox `su`나 setuid 래퍼가 필요하다 (`setuid(1000)` 후 exec하는 작은 C 프로그램 권장).
+## 공용 검증
 
----
+```sh
+bash tools/adapt/run_qemu_test.sh
+bash tools/adapt/run_qemu_test.sh --selftest
+```
 
-## 6. 완료 기준
+- config-test/perf는 x86_64_defconfig 기반 전체 config이며 test만 디버그
+  3종을 켠다. DEBUG_FS는 둘 다 유지한다.
+- static BusyBox initramfs, off/on 각각 256 MiB 전송·수동 설정·일반 사용자
+  상한·EAGAIN·4 writer/4 reader 검증.
+- 제약/UID 예산/강제 ENOMEM/pause 경합/생명주기/실제 tick 오실레이터.
+- 결과 누락·중복·게스트 비정상 종료·커널 경고·sysctl 중복은 실패.
+- 상세 실행·로그·남은 팀 검토: `Documentation/pipe-adaptive-c-integration.md`.
 
-- [ ] `run_qemu_test.sh` + config 2종이 `main`에 merge됨. 다른 사람이 명령 한 줄로 실행 가능
-- [ ] §5 시나리오 전부 smoke test에 포함되어 통과
-- [ ] F_SETPIPE_SZ hook 이후에도 F_SETPIPE_SZ 회귀 테스트가 vanilla와 동일
+## 남은 협의
 
----
-
-## 7. 주의 사항 및 제안
-
-- **권한 처리**: vanilla는 특권 사용자(CAP_SYS_RESOURCE/ADMIN)를 limit에서 면제한다. adaptive에서도 면제할지는 팀 결정이다. 권장은 **면제하지 않음**이다. 자원 절약이 목표이고, tick은 pipe와 무관한 프로세스의 문맥(`current`)에서 실행되므로 권한 검사의 의미가 애매하기 때문이다.
-- **soft 한도에 걸린 grow**: 위 규칙대로 현재 크기를 유지(불허)한다. README TBD 항목을 이렇게 확정하자고 제안한다.
-- **초기 크기 sysctl 제안 (`pipe-adaptive-init-slots`)**
-  - 자원 절약의 핵심은 "작게 시작해서 필요하면 키우는 것"이다. 지금 구조는 항상 16슬롯(64 KiB)에서 시작한다.
-  - `pipe-adaptive=0`이면서 `init-slots=256`으로 두면 **수정 없는 프로그램(셸 pipeline 등)으로도 고정 1 MiB 기준선**을 만들 수 있다 → [5]가 필요로 한다.
-  - `alloc_pipe_info()`의 초기 계정 처리(L681–690)와 함께 바뀌므로 [3]과 같이 검토해야 한다.
-- 대소문자를 구분하지 않는 macOS 체크아웃에서 commit하지 말 것. initramfs 빌드도 Linux에서 할 것.
-
-## 8. 다른 담당과 합의할 것
-
-- [3]: `account_pipe_buffers` 노출 방식 (같은 static 문제)
-- [2]: 불허됐을 때 정책 상태 처리 (cooldown 등)
-- [5]: config-perf 내용, init-slots를 기준선 측정에 쓸지
-- 팀: 특권 사용자 면제 여부, soft 한도 처리, init-slots 채택 여부
+- [1]: 실험 stats/static-key 구현을 합칠 때 단일 on/off 설정과 수집 gate 연결.
+- [2]: 실제 조건 후보·임계값·snapshot/cooldown. 현재 0과 selftest 99만 제공.
+- [3]: 공통 회계와 note_resize callback 유지, 예약 용량·비용 관측 확장.
+- [5]: baseline·성능 실험. init-slots는 아직 제안이며 구현하지 않음.
+- 팀: C안·root 예산 의미·private opcode 최종 리뷰. main은 승인 PR로만 병합.

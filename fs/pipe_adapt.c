@@ -1,38 +1,342 @@
 // SPDX-License-Identifier: GPL-2.0
-/*
- * Adaptive pipe sizing (stub).
- *
- * All new logic for adaptive pipe sizing lives here, including sysctl and
- * debugfs registration. fs/pipe.c only calls the hooks. Module owners:
- * [1] signal, [2] policy, [3] resize, [4] constraint, [5] eval.
- *
- * This stub does nothing: decide() keeps the current size, so behaviour
- * is identical to vanilla whether fs.pipe-adaptive is 0 or 1.
- */
+/* Shared adaptive hooks, constraints, controls and counters (C interface). */
+#include <linux/atomic.h>
 #include <linux/debugfs.h>
 #include <linux/init.h>
+#include <linux/jiffies.h>
+#include <linux/log2.h>
+#include <linux/mm.h>
+#include <linux/mutex.h>
 #include <linux/pipe_fs_i.h>
+#include <linux/sched/user.h>
+#include <linux/spinlock.h>
 #include <linux/string.h>
 #include <linux/sysctl.h>
 
-static int sysctl_pipe_adaptive __read_mostly;
+static atomic64_t pa_grow_count;
+static atomic64_t pa_shrink_count;
+static atomic64_t pa_ebusy_count;
+static atomic64_t pa_enomem_count;
+static atomic64_t pa_denied_count;
+static atomic64_t pa_denied_range;
+static atomic64_t pa_denied_budget;
+static atomic64_t pa_decide_count;
 
-/*
- * debugfs counters (README §7). Read-only to userspace. Owners must update
- * them atomically: many pipes can update them concurrently, and each pipe
- * only holds its own mutex.
+static void pa_deny(atomic64_t *reason)
+{
+	atomic64_inc(reason);
+	atomic64_inc(&pa_denied_count);
+}
+
+#define PIPE_ADAPT_MIN_SLOTS	2U
+#define PIPE_ADAPT_MAX_SLOTS	((1U << 31) >> PAGE_SHIFT)
+
+static struct pipe_adapt_config pipe_adapt_config = {
+	.enabled = 0,
+	.min_slots = PIPE_ADAPT_MIN_SLOTS,
+	.max_slots = (1U << 20) >> PAGE_SHIFT,
+	.window_ms = 100,
+};
+static DEFINE_SPINLOCK(pipe_adapt_config_lock);
+
+/**
+ * pipe_adapt_get_config - copy a consistent set of adaptive controls
+ * @config: caller-owned snapshot
+ *
+ * Does not allocate or acquire a pipe mutex. A request may finish using its
+ * snapshot even if an administrator subsequently changes the controls.
  */
-static u64 pa_grow_count;	/* [3] */
-static u64 pa_shrink_count;	/* [3] */
-static u64 pa_ebusy_count;	/* [3] */
-static u64 pa_denied_count;	/* [4] */
-static u64 pa_decide_count;	/* [2] */
+void pipe_adapt_get_config(struct pipe_adapt_config *config)
+{
+	spin_lock(&pipe_adapt_config_lock);
+	*config = pipe_adapt_config;
+	spin_unlock(&pipe_adapt_config_lock);
+}
+
+bool pipe_adapt_config_enabled(void)
+{
+	struct pipe_adapt_config config;
+
+	pipe_adapt_get_config(&config);
+	return config.enabled;
+}
+
+/**
+ * pa_eligible_locked - check the global and per-pipe opt-outs
+ * @pipe: pipe whose mutex is held by the caller
+ *
+ * This is an eligibility check only, not a size or budget authorization.
+ * It never resizes the pipe or changes its accounting.
+ */
+static bool pa_eligible_locked(struct pipe_inode_info *pipe)
+{
+	struct pipe_adapt_config config;
+
+	lockdep_assert_held(&pipe->mutex);
+	pipe_adapt_get_config(&config);
+	return config.enabled && !pipe->adapt.user_set;
+}
+
+/**
+ * pa_constrain_locked - bound an automatic request without reserving budget
+ * @pipe: pipe whose mutex is held by the caller
+ * @requested_slots: requested nonzero power-of-two capacity in slots
+ *
+ * Returns the current capacity to defer an ineligible, invalid or infeasible
+ * request. Never reverses the requested direction or discards occupied slots.
+ * The returned capacity is not a budget authorization; the apply entrypoint
+ * reserves the creator's budget before committing the resize.
+ */
+static unsigned int pa_constrain_locked(struct pipe_inode_info *pipe,
+				 unsigned int requested_slots)
+{
+	struct pipe_adapt_config config;
+	unsigned int current_slots = pipe->buffers;
+	unsigned int upper, lower, target;
+
+	lockdep_assert_held(&pipe->mutex);
+	pipe_adapt_get_config(&config);
+	if (!config.enabled || pipe->adapt.user_set ||
+	    !requested_slots || !is_power_of_2(requested_slots) ||
+	    requested_slots > PIPE_ADAPT_MAX_SLOTS ||
+	    requested_slots == current_slots)
+		return current_slots;
+
+	upper = READ_ONCE(pipe_max_size) >> PAGE_SHIFT;
+	if (!upper)
+		return current_slots;
+	upper = min_t(unsigned int, config.max_slots,
+		      rounddown_pow_of_two(upper));
+	if (config.min_slots > upper)
+		return current_slots;
+
+	lower = config.min_slots;
+	if (requested_slots < current_slots)
+		lower = max_t(unsigned int, lower,
+			      roundup_pow_of_two(max(pipe->nrbufs, 1U)));
+	if (lower > upper)
+		return current_slots;
+	target = clamp(requested_slots, lower, upper);
+	if ((requested_slots > current_slots && target <= current_slots) ||
+	    (requested_slots < current_slots && target >= current_slots))
+		return current_slots;
+	return target;
+}
+
+/* Advisory only: [3] rechecks after atomically reserving growth. */
+static bool pa_budget_available(struct pipe_inode_info *pipe,
+				unsigned int target)
+{
+	unsigned long used, delta, soft, hard;
+
+	if (target <= pipe->buffers)
+		return true;
+	used = atomic_long_read(&pipe->user->pipe_bufs);
+	delta = target - pipe->buffers;
+	if (used > ULONG_MAX - delta)
+		return false;
+	used += delta;
+	soft = READ_ONCE(pipe_user_pages_soft);
+	hard = READ_ONCE(pipe_user_pages_hard);
+	return (!soft || used <= soft) && (!hard || used <= hard);
+}
+
+/**
+ * pipe_adapt_allowed - advisory check using the effective clamped target
+ * @pipe: pipe whose mutex is held
+ * @requested: policy's original target in slots
+ *
+ * Never modifies the pipe or UID accounting. Global denial counters are
+ * updated. A true return is not a reservation: resize rechecks everything.
+ */
+bool pipe_adapt_allowed(struct pipe_inode_info *pipe, unsigned int requested)
+{
+	unsigned int target;
+
+	lockdep_assert_held(&pipe->mutex);
+	if (!pa_eligible_locked(pipe) || requested == pipe->buffers)
+		return false;
+	target = pa_constrain_locked(pipe, requested);
+	if (target == pipe->buffers) {
+		pa_deny(&pa_denied_range);
+		return false;
+	}
+	if (!pa_budget_available(pipe, target)) {
+		pa_deny(&pa_denied_budget);
+		return false;
+	}
+	return true;
+}
+
+/**
+ * pipe_adapt_resize_locked - checked automatic resize, including final budget
+ * @pipe: pipe whose mutex is held
+ * @requested: policy's original target, not a previously authorized capacity
+ *
+ * Recomputes bounds, reserves growth through [3], and returns reservation
+ * failures. Keeps the existing direction and supports safe partial shrink.
+ * Returns 0 on success/defer; -EINVAL, -EPERM, -EBUSY or -ENOMEM on failure.
+ * Do not propagate optimization failures as read/write errors.
+ */
+int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
+			     unsigned int requested)
+{
+	unsigned int target;
+	int ret;
+
+	lockdep_assert_held(&pipe->mutex);
+	if (!requested || !is_power_of_2(requested) ||
+	    requested > PIPE_ADAPT_MAX_SLOTS) {
+		pa_deny(&pa_denied_range);
+		return -EINVAL;
+	}
+	if (!pa_eligible_locked(pipe) || requested == pipe->buffers)
+		return 0;
+	target = pa_constrain_locked(pipe, requested);
+	if (target == pipe->buffers) {
+		pa_deny(&pa_denied_range);
+		return 0;
+	}
+	ret = pipe_resize_auto_locked(pipe, target);
+	if (ret == -EPERM)
+		pa_deny(&pa_denied_budget);
+	else if (ret == -EBUSY)
+		atomic64_inc(&pa_ebusy_count);
+	else if (ret == -ENOMEM)
+		atomic64_inc(&pa_enomem_count);
+	return ret;
+}
+
+#ifdef CONFIG_SYSCTL
+static DEFINE_MUTEX(pipe_adapt_sysctl_mutex);
+
+static bool pipe_adapt_config_valid(const struct pipe_adapt_config *config)
+{
+	if (config->grow || config->shrink) {
+#ifdef PIPE_ADAPT_SELFTEST
+		if ((config->grow && config->grow != 99) ||
+		    (config->shrink && config->shrink != 99))
+			return false;
+#else
+		return false;
+#endif
+	}
+	return config->enabled <= 1 && config->window_ms >= 1 &&
+		config->window_ms <= 60000 &&
+		config->min_slots >= 1 &&
+		config->max_slots <= PIPE_ADAPT_MAX_SLOTS &&
+		config->min_slots <= config->max_slots &&
+		is_power_of_2(config->min_slots) &&
+		is_power_of_2(config->max_slots);
+}
+
+static int pipe_adapt_sysctl(struct ctl_table *table, int write,
+			     void __user *buffer, size_t *lenp, loff_t *ppos)
+{
+	struct pipe_adapt_config next;
+	struct ctl_table temporary = *table;
+	unsigned int *field, value;
+	int ret;
+
+	/* Serialize cross-field validation, including the userspace parse. */
+	mutex_lock(&pipe_adapt_sysctl_mutex);
+	pipe_adapt_get_config(&next);
+	if (table->data == &pipe_adapt_config.enabled)
+		field = &next.enabled;
+	else if (table->data == &pipe_adapt_config.min_slots)
+		field = &next.min_slots;
+	else if (table->data == &pipe_adapt_config.max_slots)
+		field = &next.max_slots;
+	else if (table->data == &pipe_adapt_config.window_ms)
+		field = &next.window_ms;
+	else if (table->data == &pipe_adapt_config.grow)
+		field = &next.grow;
+	else
+		field = &next.shrink;
+
+	value = *field;
+	temporary.data = &value;
+	ret = proc_douintvec(&temporary, write, buffer, lenp, ppos);
+	if (ret || !write)
+		goto out;
+
+	*field = value;
+	if (!pipe_adapt_config_valid(&next)) {
+		ret = -EINVAL;
+		goto out;
+	}
+	if ((field == &next.min_slots || field == &next.max_slots) &&
+	    next.max_slots > (READ_ONCE(pipe_max_size) >> PAGE_SHIFT)) {
+		ret = -EINVAL;
+		goto out;
+	}
+
+	/* User memory access must stay outside this short snapshot lock. */
+	spin_lock(&pipe_adapt_config_lock);
+	pipe_adapt_config = next;
+	spin_unlock(&pipe_adapt_config_lock);
+out:
+	mutex_unlock(&pipe_adapt_sysctl_mutex);
+	return ret;
+}
+
+static struct ctl_table pipe_adapt_sysctls[] = {
+	{
+		.procname = "pipe-adaptive",
+		.data = &pipe_adapt_config.enabled,
+		.maxlen = sizeof(pipe_adapt_config.enabled),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-min-slots",
+		.data = &pipe_adapt_config.min_slots,
+		.maxlen = sizeof(pipe_adapt_config.min_slots),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-max-slots",
+		.data = &pipe_adapt_config.max_slots,
+		.maxlen = sizeof(pipe_adapt_config.max_slots),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-window-ms",
+		.data = &pipe_adapt_config.window_ms,
+		.maxlen = sizeof(pipe_adapt_config.window_ms),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-grow",
+		.data = &pipe_adapt_config.grow,
+		.maxlen = sizeof(pipe_adapt_config.grow),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-shrink",
+		.data = &pipe_adapt_config.shrink,
+		.maxlen = sizeof(pipe_adapt_config.shrink),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{ }
+};
+
+#endif /* CONFIG_SYSCTL */
 
 /* ---- [1] signal collection ---------------------------------------- */
 
 void pipe_adapt_init(struct pipe_inode_info *p)
 {
 	memset(&p->adapt, 0, sizeof(p->adapt));
+#ifdef PIPE_ADAPT_SELFTEST
+	atomic_set(&p->adapt.test_alloc_flags, 0);
+	init_completion(&p->adapt.test_alloc_resume);
+#endif
 	/* TODO(#3): set t_created = jiffies once experimental fields land. */
 }
 
@@ -62,8 +366,81 @@ void pipe_adapt_wait_end(struct pipe_inode_info *p, enum pipe_adapt_event ev,
 void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 			    unsigned int new_slots)
 {
-	/* [1] bookkeeping only: resizes++, clamp occ_max. Not total_slots. */
+	/* Preserve the signal owner's resize notification entrypoint. */
+	p->adapt.st.occ_max = min(p->adapt.st.occ_max, new_slots);
+	if (new_slots > old_slots)
+		atomic64_inc(&pa_grow_count);
+	else if (new_slots < old_slots)
+		atomic64_inc(&pa_shrink_count);
 }
+
+/* Policy remains a no-op stub except for the selftest-only oscillator. */
+unsigned int pipe_adapt_decide(struct pipe_inode_info *p,
+			       struct pipe_adapt_state *s)
+{
+	struct pipe_adapt_config config;
+
+	pipe_adapt_get_config(&config);
+	s->t_last_decide = jiffies;
+#ifdef PIPE_ADAPT_SELFTEST
+	if (config.grow == 99 && config.shrink == 99)
+		return p->buffers < config.max_slots ? config.max_slots :
+			config.min_slots;
+#endif
+	return p->buffers;
+}
+
+void pipe_adapt_tick(struct pipe_inode_info *p)
+{
+	struct pipe_adapt_config config;
+	unsigned int target;
+
+	lockdep_assert_held(&p->mutex);
+	pipe_adapt_get_config(&config);
+	if (!config.enabled || p->adapt.user_set ||
+	    !time_after_eq(jiffies, p->adapt.t_last_decide +
+			  msecs_to_jiffies(config.window_ms)))
+		return;
+	target = pipe_adapt_decide(p, &p->adapt);
+	p->adapt.st.occ_max = 0;
+	atomic64_inc(&pa_decide_count);
+	if (target != p->buffers && pipe_adapt_allowed(p, target))
+		pipe_adapt_resize_locked(p, target);
+}
+
+static int pa_counter_get(void *data, u64 *value)
+{
+	*value = atomic64_read(data);
+	return 0;
+}
+DEFINE_DEBUGFS_ATTRIBUTE(pa_counter_fops, pa_counter_get, NULL, "%llu\n");
+
+static void __init pa_counter(const char *name, struct dentry *dir,
+			      atomic64_t *counter)
+{
+	debugfs_create_file_unsafe(name, 0444, dir, counter, &pa_counter_fops);
+}
+
+static int __init pipe_adapt_init_interfaces(void)
+{
+	struct dentry *dir;
+
+#ifdef CONFIG_SYSCTL
+	if (!register_sysctl("fs", pipe_adapt_sysctls))
+		return -ENOMEM;
+#endif
+	dir = debugfs_create_dir("pipe_adapt", NULL);
+	pa_counter("grow_count", dir, &pa_grow_count);
+	pa_counter("shrink_count", dir, &pa_shrink_count);
+	pa_counter("ebusy_count", dir, &pa_ebusy_count);
+	pa_counter("enomem_count", dir, &pa_enomem_count);
+	pa_counter("denied_count", dir, &pa_denied_count);
+	pa_counter("denied_range", dir, &pa_denied_range);
+	pa_counter("denied_budget", dir, &pa_denied_budget);
+	pa_counter("decide_count", dir, &pa_decide_count);
+	return 0;
+}
+fs_initcall(pipe_adapt_init_interfaces);
 
 /*
  * TODO(#2): pipe_adapt_release() for free_pipe_info(), pending approval of
@@ -71,80 +448,3 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
  * TODO(#4): debug dump format (CSV columns, version) and the
  * fs.pipe-adaptive-debug sysctl.
  */
-
-/* ---- flow: [2] decide -> [4] allowed -> [3] resize ----------------- */
-
-void pipe_adapt_tick(struct pipe_inode_info *p)
-{
-	struct pipe_adapt_state *s = &p->adapt;
-	unsigned long last_decide = s->t_last_decide;
-	unsigned int target;
-
-	/* TODO(#1): becomes static_branch_unlikely() if off means no hooks. */
-	if (!READ_ONCE(sysctl_pipe_adaptive) || s->user_set)
-		return;
-
-	target = pipe_adapt_decide(p, s);
-
-	/* A window was evaluated: start a new occ_max window (#5). */
-	if (s->t_last_decide != last_decide)
-		s->st.occ_max = 0;
-
-	if (target == p->buffers || !pipe_adapt_allowed(p, target))
-		return;
-
-	pipe_adapt_resize_locked(p, target);
-}
-
-/* ---- [2] policy --------------------------------------------------- */
-
-unsigned int pipe_adapt_decide(struct pipe_inode_info *p,
-			       struct pipe_adapt_state *s)
-{
-	return p->buffers;	/* no change */
-}
-
-/* ---- [4] constraint ----------------------------------------------- */
-
-bool pipe_adapt_allowed(struct pipe_inode_info *p, unsigned int target)
-{
-	return true;
-}
-
-/* ---- [3] resize --------------------------------------------------- */
-
-int pipe_adapt_resize_locked(struct pipe_inode_info *p, unsigned int nr_slots)
-{
-	return 0;
-}
-
-/* ---- sysctl / debugfs registration -------------------------------- */
-
-static struct ctl_table pipe_adapt_sysctls[] = {
-	{
-		.procname	= "pipe-adaptive",
-		.data		= &sysctl_pipe_adaptive,
-		.maxlen		= sizeof(int),
-		.mode		= 0644,
-		.proc_handler	= proc_dointvec_minmax,
-		.extra1		= SYSCTL_ZERO,
-		.extra2		= SYSCTL_ONE,
-	},
-	{ }
-};
-
-static int __init pipe_adapt_init_interfaces(void)
-{
-	struct dentry *dir;
-
-	register_sysctl("fs", pipe_adapt_sysctls);
-
-	dir = debugfs_create_dir("pipe_adapt", NULL);
-	debugfs_create_u64("grow_count", 0444, dir, &pa_grow_count);
-	debugfs_create_u64("shrink_count", 0444, dir, &pa_shrink_count);
-	debugfs_create_u64("ebusy_count", 0444, dir, &pa_ebusy_count);
-	debugfs_create_u64("denied_count", 0444, dir, &pa_denied_count);
-	debugfs_create_u64("decide_count", 0444, dir, &pa_decide_count);
-	return 0;
-}
-fs_initcall(pipe_adapt_init_interfaces);

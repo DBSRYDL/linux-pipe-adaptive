@@ -1,5 +1,7 @@
 # Adaptive pipe constraints: current contract and day-two handoff
 
+> Historical pre-C interface report. Current team names, sysctls and reproduction are in `pipe-adaptive-c-integration.md`; the recorded earlier validation remains historical evidence.
+
 Branch: `feat/pipe-constraints`.
 
 The day-one controls and user opt-out are now connected to an actual constrained

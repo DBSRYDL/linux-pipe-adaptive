@@ -10,6 +10,8 @@ Linux pipe 버퍼 크기를 워크로드에 따라 **커널이 자동으로 grow
 
 ## 0. 연구 목표와 평가 지표
 
+> C안 구현 정렬: `feat/pipe-constraints`는 PR #6의 README/stub을 포함하고, 아래 계약으로 원자적 예산 예약·부분 shrink를 보존한다. 팀 최종 리뷰와 실제 정책/신호 구현 병합은 별도다.
+
 **자원 절약 중심** (2026-11-11 결정)
 
 | 구분 | 지표 |
@@ -56,10 +58,10 @@ pipe_write / pipe_read
 [2] target = pipe_adapt_decide(pipe, &state)         현재 슬롯 수 반환 = 변경 없음
    │                                                 (idle이었다면 밀린 만큼 한 번에 판단)
    ▼
-[4] ok = pipe_adapt_allowed(pipe, target)            허용 여부만 판단, 상태 변경 없음
+[4] ok = pipe_adapt_allowed(pipe, target)            clamp된 크기로 사전 판단 (pipe/계정 불변)
    │
    ▼  ok && target != 현재 슬롯 수
-[3] pipe_adapt_resize_locked(pipe, target)           ring 변경 + user->pipe_bufs 갱신
+[3] pipe_adapt_resize_locked(pipe, target)           clamp 재계산 + 원자적 예산 예약·최종 검사 + ring 변경
                                                      + grow 시 대기 writer wake-up
                                                      + 실패(EBUSY 등) 시 카운터만 증가
 ```
@@ -134,7 +136,12 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 
 **책임 경계**
 - **`user->pipe_bufs` 갱신은 [3]만 한다.** [4]는 "이 크기가 허용되는가"만 판단하고 상태를 바꾸지 않는다.
-  - 판단과 갱신 사이 race는 vanilla `pipe_set_size()`와 동일 수준이므로 1차에서 허용.
+  - [4]는 **조정된 목표 크기**로 사전 판단한다. 원래 target이 범위 밖이라는 이유만으로 clamp 전에 거절하지 않는다.
+  - [3]의 실행 함수는 **원래 target**을 받아 범위를 다시 계산하고, grow 증가분을 원자적으로 예약한 뒤 soft/hard 한도를 재검사한다. 사전 허용은 예약이 아니다.
+  - grow 실패·예산 거절 시 예약을 복구하고, shrink는 실제 ring 변경 성공 후에만 계정을 차감한다. `pipe->mutex`는 서로 다른 pipe의 UID 회계를 직렬화하지 않는다.
+  - 자동 grow는 root도 제한을 따른다. 수동 `F_SETPIPE_SZ`의 기존 capability 예외는 유지한다.
+  - clamp는 min/max·현재 점유 슬롯을 반영하고 요청 방향을 뒤집지 않는다. 변경 불가능하면 현 크기를 유지한다. 반환값 0은 성공 또는 보류, `-EINVAL`/`-EPERM`/`-ENOMEM` 등은 실패다.
+  - 설정 변경은 snapshot 의미다. 진행 중 요청은 취득한 설정으로 완료할 수 있다. tick은 최적화 실패를 원래 I/O 오류로 전파하지 않는다.
 - grow 직후 full로 대기 중인 writer wake-up은 [3] 책임.
 - 필드·이벤트 **추가는 자유**, **삭제·의미 변경은 팀 합의 후**.
 - 새 조건이 기존 신호로 계산 불가능하면 → 이벤트 1개 + hook 1줄 추가 (담당: [1]). 함수 시그니처는 바꾸지 않는다.
@@ -145,7 +152,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 
 | 항목 | 1차 처리 |
 |---|---|
-| 꽉 찬 pipe shrink (5.4: 현재 `nrbufs`보다 작게 줄이면 `-EBUSY`) | **범위 제외.** 거절 횟수만 debugfs 카운터로 기록. 평가 결과에서 거절이 많으면 2차에 "점유량 이상으로만 부분 shrink" 검토 |
+| 점유 중 pipe shrink | **부분 shrink 포함.** target을 점유 슬롯 이상인 2의 거듭제곱으로 올린 뒤 범위 안이면 축소. 불가능하면 유지. raw resize의 `-EBUSY` 동작은 유지 |
 | I/O가 멈춘 pipe shrink | **타이머 없음 (lazy).** 다음 I/O 시 `now - last_active`가 idle 기준을 넘으면 밀린 만큼 한 번에 목표 크기로 판단 |
 | `O_NONBLOCK` EAGAIN | 압력만 기록, 그 자리에서 grow하지 않음 |
 | `F_GETPIPE_SZ` | 실제 현재 cap 반환 |
@@ -156,7 +163,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 
 ## 6. 코드 배치 규칙
 
-**새 로직은 전부 `fs/pipe_adapt.c`.** `fs/pipe.c`에는 hook 호출만 둔다.
+**정책·제약·sysctl·debugfs는 `fs/pipe_adapt.c` 한 곳.** `fs/pipe.c`에는 기존 hook과 [3] 공통 ring/회계 트랜잭션을 둔다. 시험 전용 ioctl·실패 주입은 `PIPE_ADAPT_SELFTEST`로 격리한다.
 
 `pipe_adapt.c` 밖에서 허용되는 수정:
 
@@ -165,7 +172,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | `include/linux/pipe_fs_i.h` | `struct pipe_adapt_state adapt;` 1줄 | [1] (stub) |
 | `include/linux/pipe_adapt.h` | 신규 헤더 | [1] (stub), 이후 공용 |
 | `fs/pipe.c` | `pipe_write`/`pipe_read` 끝·대기 전후 hook, `alloc_pipe_info` init hook | [1] |
-| `fs/pipe.c` | `pipe_set_size()` 핵심부를 `pipe_resize_locked()`로 분리·노출 | [3] |
+| `fs/pipe.c` | `pipe_resize_locked()` 및 공통 회계/ring 처리. 내부 `pipe_resize_auto_locked()`가 원자적 UID 예산 최종 검사 | [3], 제약 통합 검토 |
 | `fs/pipe.c` | `pipe_fcntl`(F_SETPIPE_SZ)에서 `user_set` 설정 | [4] |
 | `fs/Makefile` | `obj-y += pipe_adapt.o` | [1] (stub) |
 
@@ -181,10 +188,12 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | 이름 | 의미 | 기본값 |
 |---|---|---|
 | `pipe-adaptive` | adaptive on/off | `0` (off) |
-| `pipe-adaptive-grow` | grow 조건 후보 인덱스 | TBD |
-| `pipe-adaptive-shrink` | shrink 조건 후보 인덱스 | TBD |
+| `pipe-adaptive-grow` | grow 조건 후보 인덱스 | `0` (stub), selftest만 `99` 오실레이터 |
+| `pipe-adaptive-shrink` | shrink 조건 후보 인덱스 | `0` (stub), selftest만 `99` 오실레이터 |
 | `pipe-adaptive-window-ms` | 정책 판단 window | `100` |
-| `pipe-adaptive-min-slots` / `-max-slots` | 자동 조정 하한/상한 | TBD (baseline 후) |
+| `pipe-adaptive-min-slots` / `-max-slots` | 자동 조정 하한/상한 | `2` / `1 MiB / PAGE_SIZE` (임시 기본값, baseline 후 조정) |
+
+`min/max`는 2의 거듭제곱이며 `1 ≤ min ≤ max ≤ pipe_max_size / PAGE_SIZE`로 설정한다. window는 1–60000 ms. sysctl 테이블과 on/off 값은 한 곳만 소유한다. 구 `-pages` 별칭은 등록하지 않는다.
 
 조건 후보는 배열로 등록 → grow·shrink 조합을 **재빌드 없이** 비교.
 
@@ -194,7 +203,9 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 |---|---|
 | `grow_count` / `shrink_count` | resize 성공 횟수 |
 | `ebusy_count` | 점유 때문에 shrink 거절된 횟수 |
-| `denied_count` | [4]가 불허한 횟수 (budget·상하한) |
+| `denied_count` | 전체 불허 횟수 (`denied_range` + `denied_budget`) |
+| `denied_range` / `denied_budget` | 범위/형식 보류와 예산 거절. 사전 거절 또는 최종 예약 거절 각각 1회 |
+| `enomem_count` | 자동 실행 할당 실패 횟수 |
 | `decide_count` | 정책 판단 호출 횟수 (오버헤드 추정용) |
 
 - 연구 중 자유롭게 추가·삭제하기 위해 sysctl이 아닌 debugfs 사용 (`debugfs_create_u64` / `debugfs_create_atomic_t`).
@@ -211,12 +222,15 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | `tools/adapt/config-test` | 기능 확인·merge 테스트 | `CONFIG_PROVE_LOCKING`, `CONFIG_KASAN`, `CONFIG_DEBUG_ATOMIC_SLEEP` **켬** |
 | `tools/adapt/config-perf` | 성능 측정 | 위 옵션 **모두 끔** (켜면 측정값 무의미) |
 
+> `config-test`/`config-perf`는 x86_64_defconfig에서 initramfs QEMU에 불필요한 장치를 줄인 **전체 config**다. debugfs는 둘 다 유지한다. `tools/adapt/generate_configs.sh`로 재생성한다.
+
 ```bash
 cp tools/adapt/config-test .config      # 또는 config-perf
 make olddefconfig
 make -j$(nproc)
 
-tools/adapt/run_qemu_test.sh           # exit code로 판정
+bash tools/adapt/run_qemu_test.sh      # production, exit code로 판정
+bash tools/adapt/run_qemu_test.sh --selftest  # 실패 주입·경합·tick 통합 포함
 ```
 
 ### QEMU 테스트 통과 기준 (adaptive off/on 각각)
@@ -289,9 +303,9 @@ main                 vanilla 5.4.214 + stub (항상 부팅 가능)
 - [ ] grow/shrink 조건 후보 최종 목록 → §3 신호가 전부 커버하는지 확인
 - [ ] 임계값·idle 기준·min/max 슬롯 수 (baseline 측정 후)
 - [ ] 주 지표의 X (1 MiB 대비 유지할 처리량 비율, baseline 후)
-- [ ] grow가 per-UID soft limit에 걸릴 때: 실패 처리 vs 현 크기 유지
+- [x] 자동 grow의 soft/hard 제한 초과: 예약 복구 후 거절, 현재 크기 유지 (root 포함)
 - [ ] 벤치마크 워크로드 구성
-- [ ] 2차 범위: 점유 중 pipe의 부분 shrink (EBUSY 카운터 결과 보고 결정)
+- [x] C안 구현: 점유량 이상으로 부분 shrink, 원자적 예산 예약 및 실패 복구 포함
 
 ---
 
@@ -303,3 +317,9 @@ main                 vanilla 5.4.214 + stub (항상 부팅 가능)
 | 2026-11-16 | 5개 모듈·담당 확정, stub(손의권, ~11/18), QEMU 스크립트·config(김대준), 신호 목록, 호출 위치·window 100ms, 계정 갱신은 resize, EBUSY 1차 제외, debugfs 카운터, 성능은 KVM QEMU + perf config, PR·리뷰 1명 merge 규칙 |
 
 상세 설계: Claude Docs "Adaptive Pipe Sizing — 결정 정책 설계 v2"
+
+## C안 통합 검증과 상태
+
+현재 브랜치는 `docs/readme`와 `feat/signal` stub을 의존성으로 포함한다. 신호 수집 실험 구현(`feat/signal-impl`)과 실제 정책은 포함하지 않는다. 공용 상태·hook은 보존하며, 실제 read/write hook 경로는 selftest 오실레이터로 검증한다. production의 정책은 no-op stub이다.
+
+변경·검증·팀 검토 항목: `Documentation/pipe-adaptive-c-integration.md`.

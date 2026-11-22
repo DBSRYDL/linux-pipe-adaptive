@@ -1,5 +1,7 @@
 # Constraint reliability and team handoff
 
+> Historical pre-C interface report. Current team names, sysctls and reproduction are in `pipe-adaptive-c-integration.md`; the recorded earlier validation remains historical evidence.
+
 This records the independently executable day-three work on
 `feat/pipe-constraints`. The production constraint and accounting rules are
 unchanged from day two. New kernel fields, observation commands, and controlled
