@@ -1,5 +1,7 @@
 # Handoff 5 — 평가 장치
 
+> **C안 통합 변경 (현재 브랜치)**: `pipe_adapt_allowed(p, original_target)`는 clamp 후의 목표로 사전 판단한다. `pipe_adapt_resize_locked(p, original_target)`가 범위 재계산 및 원자적 예산 최종 검사를 수행한다. [4]는 pipe/UID 계정을 바꾸지 않으며 [3]만 예약·복구·축소 성공 후 차감한다. 부분 shrink는 1차에 포함한다. 아래 예전의 race 허용/EBUSY-only 설명은 이 계약으로 대체한다. 상세: `Documentation/pipe-adaptive-c-integration.md`.
+
 | 항목 | 내용 |
 |---|---|
 | 담당 | 이윤교 (resize [3]도 담당 — `3-resize.md` 참고) |

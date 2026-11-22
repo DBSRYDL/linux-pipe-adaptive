@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0
+"""Host-side negative cases for the merge-gate log parser."""
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location(
+    'qemu_validator', Path(__file__).resolve().parents[1] / 'validate_qemu_log.py')
+validator = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(validator)
+
+def complete_log():
+    names = ['pipeline-256m', 'fcntl-sizes', 'unprivileged-cap',
+             'nonblock-full', 'four-writers-four-readers']
+    lines = [f'ADAPT_TEST PASS {mode}/{name}'
+             for mode in ['off', 'on'] for name in names]
+    lines += [f'ok {i} - constraint {i}' for i in range(1, 110)]
+    return '\n'.join(lines + ['# 109 tests, 0 failed',
+        'CONSTRAINT_TEST_RESULT: PASS', 'ADAPT_TEST_RESULT: PASS']) + '\n'
+
+class ValidatorTest(unittest.TestCase):
+    def test_complete(self):
+        self.assertEqual(validator.validate(complete_log(), True), 109)
+
+    def test_missing_named_result(self):
+        with self.assertRaises(ValueError):
+            validator.validate(complete_log().replace(
+                'ADAPT_TEST PASS on/pipeline-256m\n', ''), True)
+
+    def test_duplicate_named_result(self):
+        with self.assertRaises(ValueError):
+            validator.validate(complete_log() +
+                'ADAPT_TEST PASS on/pipeline-256m\n', True)
+
+    def test_truncated_suite(self):
+        with self.assertRaises(ValueError):
+            validator.validate(complete_log().replace('ok 94 - constraint 94\n', ''), True)
+
+    def test_sequence_gap(self):
+        with self.assertRaises(ValueError):
+            validator.validate(complete_log().replace('ok 50 - ', 'ok 49 - '), True)
+
+    def test_kernel_warnings(self):
+        for warning in ['KASAN:', 'WARNING:', 'sysctl duplicate entry',
+                        'possible circular locking', 'BUG:', 'Oops:']:
+            with self.subTest(warning=warning), self.assertRaises(ValueError):
+                validator.validate(complete_log() + warning, True)
+
+    def test_false_success(self):
+        for text in [complete_log().replace('ADAPT_TEST_RESULT: PASS\n', ''),
+                     complete_log() + 'not ok 95 - failure\n',
+                     complete_log() + 'ADAPT_TEST FAIL on/pipeline-256m\n']:
+            with self.assertRaises(ValueError):
+                validator.validate(text, True)
+
+if __name__ == '__main__':
+    unittest.main()
