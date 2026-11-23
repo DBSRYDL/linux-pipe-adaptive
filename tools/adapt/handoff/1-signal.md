@@ -48,6 +48,7 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
 - [ ] **off일 때 비용 0 (#1 결정 완료, 구현은 #9)** — static key와 inline wrapper는 구현됨. `pa_collect_when_off`를 `false`로 바꿔 key가 `fs.pipe-adaptive`를 따르게 한다. key 전환은 [4]의 `pipe_adapt_sysctl()`에 넣는다 (§4-1, #9).
 - [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). 컬럼은 #4 논의 중 (`user_set` 컬럼 추가, debug=2 window 출력).
+- [ ] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
 
 ---
 
@@ -97,7 +98,8 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 대기 이벤트는 `record()`를 직접 부르지 않고 `pipe_adapt_wait_begin()`/`pipe_adapt_wait_end()`로 감싼다. `wait_end()`가 경과 ns로 `record(PA_EV_*_WAIT, ns)`를 호출한다. **대기 1회 = `pipe_wait()` 호출 1회** (#5 결정 1).
 
-**호출 조건**: 항상 `pipe->mutex` 보유 상태. 그래서 stats 갱신에 atomic이 필요 없다.
+**호출 조건**: read/write 경로 hook(`record`, `wait_begin/end`, `tick`)은 항상 `pipe->mutex` 보유 상태. 그래서 stats 갱신에 atomic이 필요 없다.
+단, `pipe_adapt_release()`는 `free_pipe_info()`에서 **mutex 없이** 호출된다. 마지막 참조라 다른 접근이 없으므로 stats를 락 없이 읽는다. `lockdep_assert_held()`를 넣지 않는다 (#2).
 
 ---
 
@@ -195,6 +197,7 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 - hook 안에서 **sleep 금지, 메모리 할당 금지**. 카운터 덧셈만.
 - 1차에서 제외: `fs/splice.c`의 splice/vmsplice/tee 경로는 수집하지 않는다. 그래서 splice 위주 워크로드는 신호가 비어 보인다. 평가 때 이 점을 명시한다. (`total_slots`에는 splice 내부 pipe도 포함된다, #5 결정 5)
+- `splice_direct_to_actor()`의 내부 pipe도 같은 해제 경로를 지나므로 debug dump가 1줄씩 나오지만 stats는 전부 0이다. 분석 때 걸러낸다 ([5]).
 - reader 쪽 `O_NONBLOCK` EAGAIN(L361)은 experimental `empty_eagain`으로 기록한다 (`PA_EV_EMPTY_EAGAIN`, #3). 정책 판단에 쓰지 않으면 정리 대상.
 - 대소문자를 구분하지 않는 macOS에서는 커널 트리가 깨진다(netfilter 헤더 충돌). 빌드·commit은 Linux에서.
 
