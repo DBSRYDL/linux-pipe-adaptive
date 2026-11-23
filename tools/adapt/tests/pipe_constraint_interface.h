@@ -84,6 +84,7 @@ static void test_tick_integration(void)
 	int p[2], i, ok, grew = 0, shrank = 0, old;
 	int grows = counter("grow_count"), shrinks = counter("shrink_count");
 	uint64_t written = 0, consumed = 0;
+	int manual_slots = (128U << 10) / sysconf(_SC_PAGESIZE);
 
 	if (!observe)
 		return;
@@ -119,12 +120,23 @@ static void test_tick_integration(void)
 		patterned_pages(p[0], 1, &consumed, 0);
 	check(ok && capacity(p[0]) == old,
 	      "same global off switch disables the I/O tick execution");
-	ok = manual_request(p[0], 8) == 0 && write_number(0, 1) == 0;
-	usleep(20000);
-	ok &= patterned_pages(p[1], 1, &written, 1) &&
-		patterned_pages(p[0], 1, &consumed, 0);
-	check(ok && capacity(p[0]) == 8 && state_is(p[0], USER_SET),
-	      "I/O tick preserves a user-selected pipe under the oscillator");
+	ok = manual_request(p[0], manual_slots) == 0 &&
+		write_number(0, 1) == 0;
+	/* Sample after the manual resize; subsequent ticks must stay idle. */
+	grows = counter("grow_count");
+	shrinks = counter("shrink_count");
+	for (i = 0; i < 8; i++) {
+		usleep(20000);
+		ok &= patterned_pages(p[1], 1, &written, 1);
+		usleep(20000);
+		ok &= patterned_pages(p[0], 1, &consumed, 0);
+		ok &= capacity(p[0]) == manual_slots;
+	}
+	check(ok && state_is(p[0], USER_SET) && written == consumed &&
+	      grows >= 0 && shrinks >= 0 &&
+	      counter("grow_count") == grows &&
+	      counter("shrink_count") == shrinks,
+	      "128 KiB user opt-out keeps size and resize counters unchanged");
 	check(write_path_number(GROW_CONTROL, 0) == 0 &&
 	      write_path_number(SHRINK_CONTROL, 0) == 0 &&
 	      write_path_number(WINDOW_CONTROL, 100) == 0 &&
@@ -132,6 +144,107 @@ static void test_tick_integration(void)
 	      "restore shared policy controls after I/O hook verification");
 	close(p[0]);
 	close(p[1]);
+}
+
+/* Fresh unprivileged UID: three pipes start at 48 slots, capped at 64. */
+static int tick_budget_child(void)
+{
+	int pipes[3][2], i, j, round, sum, size;
+	uint64_t written[3] = { 0 }, consumed[3] = { 0 };
+
+	for (i = 0; i < 3; i++)
+		if (pipe(pipes[i]))
+			return 1;
+	if (owner_pages(pipes[0][0]) != 48)
+		return 2;
+	/* Queued pages keep the first grow's budget reserved. */
+	for (i = 0; i < 3; i++) {
+		usleep(20000);
+		if (!patterned_pages(pipes[i][1], 1, &written[i], 1))
+			return 3;
+	}
+	if (capacity(pipes[0][0]) != 32 ||
+	    capacity(pipes[1][0]) != 16 || capacity(pipes[2][0]) != 16 ||
+	    owner_pages(pipes[0][0]) != 64)
+		return 4;
+	/* Repeat I/O to exercise shrinking and renewed growth. */
+	for (round = 0; round < 8; round++) {
+		for (i = 0; i < 3; i++) {
+			for (j = 0; j < 2; j++) {
+				usleep(20000);
+				if (!patterned_pages(pipes[i][j], 1,
+					j ? &written[i] : &consumed[i], j))
+					return 5;
+				sum = capacity(pipes[0][0]) +
+					capacity(pipes[1][0]) +
+					capacity(pipes[2][0]);
+				size = capacity(pipes[i][0]);
+				if (size < 4 || size > 32 || sum > 64 ||
+				    owner_pages(pipes[0][0]) != (uint64_t)sum)
+					return 6;
+			}
+		}
+	}
+	for (i = 0; i < 3; i++) {
+		if (!patterned_pages(pipes[i][0], 1, &consumed[i], 0) ||
+		    written[i] != consumed[i])
+			return 7;
+		close(pipes[i][0]);
+		close(pipes[i][1]);
+	}
+	return 0;
+}
+
+static void run_tick_budget(int uid, const char *name)
+{
+	/* debugfs is root-only; observe counters from the parent. */
+	int denied = counter("denied_budget"), status;
+	pid_t child = fork();
+
+	if (!child) {
+		if (setgid(uid) || setuid(uid))
+			_exit(99);
+		_exit(tick_budget_child());
+	}
+	status = wait_child(child, 45000);
+	if (status)
+		printf("# oscillator uid=%d step=%d\n", uid, status);
+	check(status == 0 && denied >= 0 &&
+	      counter("denied_budget") >= denied + 2, name);
+}
+
+static void test_tick_budgets(void)
+{
+	const char *soft = "/proc/sys/fs/pipe-user-pages-soft";
+	const char *hard = "/proc/sys/fs/pipe-user-pages-hard";
+	int old_soft = read_path(soft), old_hard = read_path(hard);
+
+	if (!observe)
+		return;
+	check(old_soft >= 0 && old_hard >= 0 &&
+	      write_number(0, 0) == 0 && write_number(1, 4) == 0 &&
+	      write_number(2, 32) == 0 &&
+	      write_path_number(WINDOW_CONTROL, 1) == 0 &&
+	      write_path_number(GROW_CONTROL, 99) == 0 &&
+	      write_path_number(SHRINK_CONTROL, 99) == 0 &&
+	      write_path_number(soft, 64) == 0 &&
+	      write_path_number(hard, 0) == 0 && write_number(0, 1) == 0,
+	      "prepare multi-pipe oscillator soft-budget scenario");
+	run_tick_budget(25001,
+		"UID soft cap: oscillator preserves sum, payload and denial count");
+	check(write_path_number(soft, 0) == 0 &&
+	      write_path_number(hard, 64) == 0,
+	      "switch multi-pipe oscillator to hard-budget scenario");
+	run_tick_budget(25002,
+		"UID hard cap: oscillator preserves sum, payload and denial count");
+	check(write_number(0, 0) == 0 &&
+	      write_path_number(GROW_CONTROL, 0) == 0 &&
+	      write_path_number(SHRINK_CONTROL, 0) == 0 &&
+	      write_path_number(WINDOW_CONTROL, 100) == 0 &&
+	      write_number(1, 2) == 0 && write_number(2, 256) == 0 &&
+	      write_path_number(soft, old_soft) == 0 &&
+	      write_path_number(hard, old_hard) == 0 && write_number(0, 1) == 0,
+	      "restore controls after multi-pipe oscillator scenarios");
 }
 
 #endif /* PIPE_CONSTRAINT_INTERFACE_H */

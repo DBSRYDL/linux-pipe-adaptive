@@ -25,10 +25,15 @@ logs, duplicate results, kernel warnings and abnormal guest exits.
 
 Validation on x86-64 WSL2/GCC 9.5/QEMU 8.2:
 
-- config-test selftest: 10 named smoke checks and 109 constraint checks pass.
+- config-test selftest: 10 named smoke checks and 114 constraint checks pass.
 - config-test normal kernel: 10 named smoke checks and 32 constraint checks pass.
 - config-perf and CONFIG_SYSCTL=n kernel builds pass.
 - Seven host log-validator tests pass, including failure rejection cases.
+
+The final handoff scenarios also cover a manually selected 128 KiB pipe with
+unchanged resize counters under repeated oscillator I/O, plus three-pipe
+unprivileged soft-only and hard-only oscillator runs. They assert aggregate
+capacity/accounting, denial counters and payload integrity through real ticks.
 
 Signal collection and production policy remain stubs; feat/signal-impl is not
 included. The real read/write call chain is exercised with the selftest-only

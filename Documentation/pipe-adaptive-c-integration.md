@@ -1,6 +1,7 @@
 # C안 인터페이스 통합 및 검증
 
-작업 브랜치: `feat/pipe-constraints`. 검증일: 2026-11-22 (KST).
+작업 브랜치: `feat/pipe-constraints`. C안 커널 검증: 2026-11-22 (KST).
+인수인계 시나리오 보강 및 공용 게스트 재검증: 2026-11-23 (KST).
 
 PR #6의 C안에 맞춰 기존 제약 구현을 README의 공용 인터페이스로 통합했다.
 `docs/readme`의 `c3f8d1d22`와 `feat/signal`의 stub `c50453ae7`을 의존성으로
@@ -89,7 +90,7 @@ ADAPT_BUILD=.adapt-build/perf bash tools/adapt/run_qemu_test.sh \
 
 | 검증 | 결과 |
 | --- | --- |
-| config-test + selftest | off/on 공용 10항목 + 제약 109항목 통과 |
+| config-test + selftest | off/on 공용 10항목 + 제약 114항목 통과 |
 | config-test + 일반 커널 | off/on 공용 10항목 + 제약 32항목 통과 |
 | config-perf 일반 커널 | bzImage 빌드 통과 |
 | CONFIG_SYSCTL=n | bzImage 빌드 통과 |
@@ -101,6 +102,14 @@ ADAPT_BUILD=.adapt-build/perf bash tools/adapt/run_qemu_test.sh \
 예산/실패 주입/경합/생명주기 검사가 포함된다. C안 추가 검사는 사전 허용 후
 예산 변경 시 최종 거절·회계 복구, 동일 clamp, 불허 카운터, 단일 설정 이름,
 실제 read/write tick의 grow/shrink 및 off/user_set 보존을 확인한다.
+
+인수인계 시나리오를 추가 보강했다. 수동 128 KiB 설정 후 8회의 write/read
+주기에서도 크기와 grow/shrink 카운터가 유지되는지 확인한다. 서로 다른
+일반 UID에서 pipe 3개를 생성하고, 실제 오실레이터 I/O로 48슬롯에서
+64슬롯 예산에 도달한 뒤 추가 grow가 거절되는지 검사한다. soft-only와
+hard-only 각각에서 denied_budget 증가, 반복 I/O 중 합계 64 이하,
+관측 UID 회계와 실제 용량 합계 일치, payload 보존을 확인한다. debugfs
+관측은 부모(root), I/O와 pipe 생성은 setuid한 자식에서 수행한다.
 
 selftest는 컴파일 옵션 PIPE_ADAPT_SELFTEST로만 활성화한다. 정책 index 99
 오실레이터와 private ioctl 0x80..0x88은 이 빌드에서만 제공하고, 일반 커널은
