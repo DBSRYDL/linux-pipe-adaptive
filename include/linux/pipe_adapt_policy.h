@@ -1,0 +1,469 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+/*
+ * Adaptive pipe sizing: [2] decision policy.
+ *
+ * This header is shared by the kernel (fs/pipe_adapt.c) and by userspace
+ * unit tests and the policy simulator under tools/adapt/policy/, so the
+ * exact same decision code runs in both. It must not depend on kernel
+ * internals: the policy only sees one window's delta (struct pa_delta),
+ * its own per-pipe state (struct pa_policy_state) and the parameters.
+ *
+ * Types are always available. Define PA_POLICY_IMPL before including to
+ * also get the decision functions (fs/pipe_adapt.c and userspace only).
+ *
+ * Candidates follow handoff 2 §1-3 (G5 = simulator G6+V, S3 = simulator S6).
+ */
+#ifndef _LINUX_PIPE_ADAPT_POLICY_H
+#define _LINUX_PIPE_ADAPT_POLICY_H
+
+#ifdef __KERNEL__
+#include <linux/types.h>
+#else
+#include <stdbool.h>
+#include <stdint.h>
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef uint64_t u64;
+#endif
+
+/* fs.pipe-adaptive-grow index */
+enum pa_grow_index {
+	PA_GROW_OFF = 0,
+	PA_GROW_G1,	/* full waits in the window >= N */
+	PA_GROW_G2,	/* full happened and reader waits > full waits */
+	PA_GROW_G3,	/* writer wait >= theta and empty >= theta_r */
+	PA_GROW_G4,	/* full happened and below-half ratio >= X */
+	PA_GROW_G5,	/* grow on full, verify throughput, revert on failure */
+	PA_GROW_NR,
+};
+
+/* fs.pipe-adaptive-shrink index */
+enum pa_shrink_index {
+	PA_SHRINK_OFF = 0,
+	PA_SHRINK_S1,	/* K windows in a row with occ_max < cap/D: halve */
+	PA_SHRINK_S2,	/* T since the last full: halve; T doubles on regrow */
+	PA_SHRINK_S3,	/* move to pow2(max occupancy over H * headroom) */
+	PA_SHRINK_NR,
+};
+
+#define PA_OSCILLATOR		99	/* selftest-only, grow = shrink = 99 */
+#define PA_NR_PARAMS		4	/* [0],[1]: grow, [2],[3]: shrink */
+#define PA_S3_BUCKETS		5
+
+/*
+ * One window, as seen by the conditions. Counters are deltas against the
+ * previous decision. elapsed_ms is the active window only: windows without
+ * any I/O (no tick ran) are reported separately as idle_windows.
+ */
+struct pa_delta {
+	u64 bytes_in, bytes_out;
+	u64 full_wait_ns, empty_wait_ns;
+	/* Time-weighted signals, 0 until [1] collects them (#3) */
+	u64 empty_ns;		/* time the pipe was empty */
+	u64 below_half_ns;	/* time occupancy was < cap/2 */
+	u32 full_waits, empty_waits, eagain;
+	u32 occ_max;		/* max occupied slots in the active window */
+	u32 elapsed_ms;		/* length of the active window */
+	u32 idle_windows;	/* whole windows without I/O before it */
+	u32 window_ms;
+	u32 cur_slots;		/* p->buffers at decision time */
+	u32 occ_now;		/* p->nrbufs at decision time */
+};
+
+/* [2] owns. Embedded in struct pipe_adapt_state; zeroed at pipe creation. */
+struct pa_policy_state {
+	u64 g5_base_bytes;	/* bytes_out of the window that grew */
+	u64 g5_acc_bytes;	/* bytes_out during verification */
+	u32 g5_base_ms, g5_acc_ms;
+	u32 prev_slots;		/* p->buffers at the previous decision */
+	u16 s3_max[PA_S3_BUCKETS];	/* per-bucket max occupancy, slots */
+	u16 s1_low;		/* consecutive low-occupancy windows */
+	u16 s2_quiet;		/* windows since the last full */
+	u16 s2_t;		/* current S2 period in windows, 0 = default */
+	u16 g5_cooldown;	/* windows left before G5 may grow again */
+	u16 g5_backoff;		/* next cooldown in windows, 0 = default */
+	u16 s3_win;		/* windows in the current S3 bucket */
+	u8 s3_idx, s3_filled;
+	u8 g5_phase;		/* enum pa_g5_phase */
+	u8 g5_verified;		/* verification windows seen */
+	u8 s2_armed;		/* last shrink came from S2 */
+};
+
+/* Parameters: fs.pipe-adaptive-params, 0 = use the default below. */
+struct pa_params {
+	int p[PA_NR_PARAMS];
+	u32 window_ms;
+};
+
+#ifdef PA_POLICY_IMPL
+
+enum pa_g5_phase {
+	PA_G5_IDLE = 0,
+	PA_G5_REQUESTED,	/* grow returned; wait for the result */
+	PA_G5_VERIFY,		/* measuring throughput after the grow */
+};
+
+/* Defaults (simulation report, handoff 2 §1-3) */
+#define PA_G1_N			2	/* p[0]: full waits */
+#define PA_G3_THETA_PERMILLE	20	/* p[0]: writer wait 2% */
+#define PA_G3_THETA_R_PERMILLE	50	/* p[1]: empty 5% */
+#define PA_G4_X_PERMILLE	100	/* p[0]: below half 10% */
+#define PA_G5_GAIN_PERMILLE	30	/* p[0]: +3% throughput */
+#define PA_G5_COOLDOWN_MS	1000	/* p[1]: first cooldown */
+#define PA_G5_VERIFY_WINDOWS	2
+#define PA_S1_K			10	/* p[2]: windows */
+#define PA_S1_DIV		4	/* p[3]: cap/4 */
+#define PA_S2_T_MS		1000	/* p[2] */
+#define PA_S3_H_MS		5000	/* p[2]: history length */
+#define PA_S3_HEADROOM_PERMILLE	1250	/* p[3]: x1.25 */
+
+#define PA_U16_MAX		0xffffU
+
+static inline u32 pa_param(const struct pa_params *pp, int i, u32 def)
+{
+	return pp->p[i] > 0 ? (u32)pp->p[i] : def;
+}
+
+/* ms -> whole windows, at least one */
+static inline u32 pa_windows(u32 ms, u32 window_ms)
+{
+	u32 w;
+
+	if (!window_ms)
+		return 1;
+	w = (ms + window_ms - 1) / window_ms;
+	return w ? w : 1;
+}
+
+static inline u16 pa_u16(u32 v)
+{
+	return v > PA_U16_MAX ? PA_U16_MAX : (u16)v;
+}
+
+static inline u32 pa_roundup_pow2(u32 v)
+{
+	u32 r = 1;
+
+	while (r < v && r < (1U << 31))
+		r <<= 1;
+	return r;
+}
+
+static inline u32 pa_shift_down(u32 slots, u32 k)
+{
+	if (k >= 31)
+		return 1;
+	slots >>= k;
+	return slots ? slots : 1;
+}
+
+/* ratio >= permille of the active window, without division */
+static inline bool pa_ratio_ge(u64 ns, u32 permille, u32 elapsed_ms)
+{
+	return elapsed_ms && ns >= (u64)permille * elapsed_ms * 1000ULL;
+}
+
+static inline u16 pa_s2_period(struct pa_policy_state *ps,
+			       const struct pa_params *pp)
+{
+	if (!ps->s2_t)
+		ps->s2_t = pa_u16(pa_windows(pa_param(pp, 2, PA_S2_T_MS),
+					     pp->window_ms));
+	return ps->s2_t;
+}
+
+/* ---- S3 history ------------------------------------------------------ */
+
+static inline u32 pa_s3_bucket_windows(const struct pa_params *pp)
+{
+	u32 h = pa_windows(pa_param(pp, 2, PA_S3_H_MS), pp->window_ms);
+	u32 b = (h + PA_S3_BUCKETS - 1) / PA_S3_BUCKETS;
+
+	return b ? b : 1;
+}
+
+static inline void pa_s3_push(struct pa_policy_state *ps, u32 occ,
+			      const struct pa_params *pp)
+{
+	u32 per = pa_s3_bucket_windows(pp);
+
+	if (occ > ps->s3_max[ps->s3_idx])
+		ps->s3_max[ps->s3_idx] = pa_u16(occ);
+	if (++ps->s3_win >= per) {
+		ps->s3_win = 0;
+		ps->s3_idx = (ps->s3_idx + 1) % PA_S3_BUCKETS;
+		ps->s3_max[ps->s3_idx] = 0;
+		if (ps->s3_filled < PA_S3_BUCKETS)
+			ps->s3_filled++;
+	}
+}
+
+static inline u32 pa_s3_target(const struct pa_policy_state *ps, u32 cur,
+			       u32 occ_now, const struct pa_params *pp)
+{
+	u32 i, peak = occ_now, want;
+
+	/* Needs a full history before it may move (simulation: waits 5 s). */
+	if (ps->s3_filled < PA_S3_BUCKETS)
+		return cur;
+	for (i = 0; i < PA_S3_BUCKETS; i++)
+		if (ps->s3_max[i] > peak)
+			peak = ps->s3_max[i];
+	want = (u32)(((u64)peak * pa_param(pp, 3, PA_S3_HEADROOM_PERMILLE) +
+		      999) / 1000);
+	want = pa_roundup_pow2(want ? want : 1);
+	return want < cur ? want : cur;
+}
+
+/* ---- idle catch-up: the selected shrink condition replays idle windows - */
+
+static inline u32 pa_catch_up(struct pa_policy_state *ps, u32 shrink,
+			      u32 cur, u32 idle, const struct pa_params *pp)
+{
+	u32 period, total, i, n;
+
+	if (!idle)
+		return cur;
+	switch (shrink) {
+	case PA_SHRINK_S1:
+		/* idle windows have occ_max = 0 < cap/D */
+		period = pa_param(pp, 2, PA_S1_K);
+		total = ps->s1_low + idle;
+		ps->s1_low = pa_u16(total % period);
+		return pa_shift_down(cur, total / period);
+	case PA_SHRINK_S2:
+		period = pa_s2_period(ps, pp);
+		total = ps->s2_quiet + idle;
+		ps->s2_quiet = pa_u16(total % period);
+		if (total / period)
+			ps->s2_armed = 1;
+		return pa_shift_down(cur, total / period);
+	case PA_SHRINK_S3:
+		n = PA_S3_BUCKETS * pa_s3_bucket_windows(pp);
+		n = idle < n ? idle : n;
+		for (i = 0; i < n; i++)
+			pa_s3_push(ps, 0, pp);
+		return cur;	/* the active window decides from it */
+	default:
+		return cur;	/* shrink off: no idle shrink either (#8) */
+	}
+}
+
+/* ---- grow conditions: +1 grow, -1 revert (G5 only), 0 none ----------- */
+
+static inline bool pa_g3(const struct pa_delta *d, const struct pa_params *pp)
+{
+	u32 theta = pa_param(pp, 0, PA_G3_THETA_PERMILLE);
+	u32 theta_r = pa_param(pp, 1, PA_G3_THETA_R_PERMILLE);
+
+	return pa_ratio_ge(d->full_wait_ns, theta, d->elapsed_ms) &&
+		pa_ratio_ge(d->empty_ns, theta_r, d->elapsed_ms);
+}
+
+static inline bool pa_g4(const struct pa_delta *d, const struct pa_params *pp)
+{
+	u32 x = pa_param(pp, 0, PA_G4_X_PERMILLE);
+
+	return d->full_waits > 0 &&
+		pa_ratio_ge(d->below_half_ns, x, d->elapsed_ms);
+}
+
+static inline int pa_grow_eval(struct pa_policy_state *ps, u32 grow,
+			       const struct pa_delta *d,
+			       const struct pa_params *pp)
+{
+	switch (grow) {
+	case PA_GROW_G1:
+		return d->full_waits >= pa_param(pp, 0, PA_G1_N);
+	case PA_GROW_G2:
+		return d->full_waits > 0 && d->empty_waits > d->full_waits;
+	case PA_GROW_G3:
+		return pa_g3(d, pp);
+	case PA_GROW_G4:
+		return pa_g4(d, pp);
+	case PA_GROW_G5:
+		if (ps->g5_phase == PA_G5_VERIFY) {
+			u64 gain = 1000 + pa_param(pp, 0, PA_G5_GAIN_PERMILLE);
+			bool ok;
+
+			ps->g5_acc_bytes += d->bytes_out;
+			ps->g5_acc_ms += d->elapsed_ms;
+			if (++ps->g5_verified < PA_G5_VERIFY_WINDOWS)
+				return 0;
+			/* acc/acc_ms >= base/base_ms * gain/1000 */
+			ok = ps->g5_acc_bytes * ps->g5_base_ms * 1000ULL >=
+				ps->g5_base_bytes * ps->g5_acc_ms * gain;
+			ps->g5_phase = PA_G5_IDLE;
+			if (ok) {
+				ps->g5_backoff = 0;
+				return 0;
+			}
+			if (!ps->g5_backoff)
+				ps->g5_backoff = pa_u16(pa_windows(
+					pa_param(pp, 1, PA_G5_COOLDOWN_MS),
+					pp->window_ms));
+			ps->g5_cooldown = ps->g5_backoff;
+			ps->g5_backoff = pa_u16((u32)ps->g5_backoff * 2);
+			return -1;	/* best-effort revert (#3) */
+		}
+		if (ps->g5_cooldown) {
+			ps->g5_cooldown--;
+			return 0;
+		}
+		if (!d->full_waits)
+			return 0;
+		ps->g5_base_bytes = d->bytes_out;
+		ps->g5_base_ms = d->elapsed_ms ? d->elapsed_ms : 1;
+		ps->g5_phase = PA_G5_REQUESTED;
+		return 1;
+	default:
+		return 0;
+	}
+}
+
+/* ---- shrink conditions ----------------------------------------------- */
+
+/*
+ * Record the active window in the shrink condition's history. Runs every
+ * window, including grow and hold windows, so a burst that triggers a grow
+ * still counts as recent activity (S2 full, S3 peak).
+ */
+static inline void pa_shrink_observe(struct pa_policy_state *ps, u32 shrink,
+				     const struct pa_delta *d, u32 cur,
+				     const struct pa_params *pp)
+{
+	switch (shrink) {
+	case PA_SHRINK_S1:
+		if ((u64)d->occ_max * pa_param(pp, 3, PA_S1_DIV) < cur)
+			ps->s1_low = pa_u16((u32)ps->s1_low + 1);
+		else
+			ps->s1_low = 0;
+		break;
+	case PA_SHRINK_S2:
+		pa_s2_period(ps, pp);
+		if (d->full_waits)
+			ps->s2_quiet = 0;
+		else
+			ps->s2_quiet = pa_u16((u32)ps->s2_quiet + 1);
+		break;
+	case PA_SHRINK_S3:
+		pa_s3_push(ps, d->occ_max, pp);
+		break;
+	default:
+		break;
+	}
+}
+
+/* Decide from the recorded history: target <= cur. */
+static inline u32 pa_shrink_target(struct pa_policy_state *ps, u32 shrink,
+				   const struct pa_delta *d, u32 cur,
+				   const struct pa_params *pp)
+{
+	switch (shrink) {
+	case PA_SHRINK_S1:
+		if (ps->s1_low < pa_param(pp, 2, PA_S1_K))
+			return cur;
+		ps->s1_low = 0;
+		return pa_shift_down(cur, 1);
+	case PA_SHRINK_S2:
+		if (ps->s2_quiet < pa_s2_period(ps, pp))
+			return cur;
+		ps->s2_quiet = 0;
+		ps->s2_armed = 1;
+		return pa_shift_down(cur, 1);
+	case PA_SHRINK_S3:
+		return pa_s3_target(ps, cur, d->occ_now, pp);
+	default:
+		return cur;
+	}
+}
+
+/*
+ * Notice a resize that happened after the previous decision, including a
+ * partial shrink (#8). Returns true when this window is the post-resize hold
+ * window (simulation: keep a new size for at least one window).
+ */
+static inline bool pa_note_result(struct pa_policy_state *ps, u32 cur)
+{
+	u32 prev = ps->prev_slots;
+	bool changed = prev && cur != prev;
+
+	if (ps->g5_phase == PA_G5_REQUESTED) {
+		if (changed && cur > prev) {
+			ps->g5_phase = PA_G5_VERIFY;
+			ps->g5_acc_bytes = 0;
+			ps->g5_acc_ms = 0;
+			ps->g5_verified = 0;
+		} else {
+			ps->g5_phase = PA_G5_IDLE;	/* denied or deferred */
+		}
+	}
+	if (!changed)
+		return false;
+	if (cur < prev) {
+		ps->s1_low = 0;		/* any shrink counts as success */
+		ps->s2_quiet = 0;
+	} else if (ps->s2_armed) {
+		/* S2: growing again after an S2 shrink doubles T */
+		ps->s2_t = pa_u16((u32)ps->s2_t * 2);
+		ps->s2_armed = 0;
+	}
+	return true;
+}
+
+/**
+ * pa_policy_decide - one window's decision
+ * @ps: per-pipe policy state
+ * @d: the window's delta
+ * @grow: grow index, @shrink: shrink index
+ * @pp: parameters
+ *
+ * Returns the wanted capacity in slots, a power of two >= 1. The caller's
+ * constraint stage clamps it; the policy never clamps to min/max.
+ * Grow wins when grow and shrink are both true (handoff 2 §1-4).
+ */
+static inline u32 pa_policy_decide(struct pa_policy_state *ps,
+				   const struct pa_delta *d, u32 grow,
+				   u32 shrink, const struct pa_params *pp)
+{
+	u32 cur = d->cur_slots ? d->cur_slots : 1;
+	u32 base;
+	int g;
+
+	if (pa_note_result(ps, cur)) {
+		/*
+		 * Hold window: keep the new size for one window. This is
+		 * also the window G5 skips before measuring. The shrink
+		 * history still records it.
+		 */
+		ps->prev_slots = cur;
+		pa_shrink_observe(ps, shrink, d, cur, pp);
+		return cur;
+	}
+	ps->prev_slots = cur;
+
+	if (d->idle_windows && grow == PA_GROW_G5 &&
+	    ps->g5_phase == PA_G5_VERIFY)
+		ps->g5_phase = PA_G5_IDLE;	/* idle broke the measurement */
+	if (grow == PA_GROW_G5 && ps->g5_cooldown) {
+		u32 c = ps->g5_cooldown;
+
+		ps->g5_cooldown = pa_u16(c > d->idle_windows ?
+					 c - d->idle_windows : 0);
+	}
+	base = pa_catch_up(ps, shrink, cur, d->idle_windows, pp);
+	pa_shrink_observe(ps, shrink, d, base, pp);
+
+	g = pa_grow_eval(ps, grow, d, pp);
+	if (g > 0)
+		return base < (1U << 30) ? base * 2 : base;
+	if (g < 0)
+		return pa_shift_down(base, 1);
+	if (grow == PA_GROW_G5 && ps->g5_phase == PA_G5_VERIFY)
+		return base;		/* no shrink while verifying */
+	return pa_shrink_target(ps, shrink, d, base, pp);
+}
+
+#endif /* PA_POLICY_IMPL */
+#endif /* _LINUX_PIPE_ADAPT_POLICY_H */
