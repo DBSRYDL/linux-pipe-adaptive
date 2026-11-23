@@ -1,0 +1,199 @@
+[    0.000000] Linux version 5.4.214 (kdj@BOOK-IPPJVRCAIT) (gcc version 9.5.0 (Ubuntu 9.5.0-6ubuntu2.1)) #3 SMP Mon Nov 23 16:57:51 KST 2026
+[    0.000000] Command line: console=ttyS0 panic=-1 oops=panic adapt.selftest=0
+[    0.000000] x86/fpu: x87 FPU will use FXSAVE
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000003ffdffff] usable
+[    0.000000] BIOS-e820: [mem 0x000000003ffe0000-0x000000003fffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] SMBIOS 3.0.0 present.
+[    0.000000] DMI: QEMU Ubuntu 24.04 PC v2 (i440FX + PIIX, arch_caps fix, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 3301.538 MHz processor
+[    0.022749] last_pfn = 0x3ffe0 max_arch_pfn = 0x400000000
+[    0.024194] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT
+[    0.034160] found SMP MP-table at [mem 0x000f5480-0x000f548f]
+[    0.035531] check: Scanning 1 areas for low memory corruption
+[    0.041652] RAMDISK: [mem 0x3fe19000-0x3ffdffff]
+[    0.042671] No NUMA configuration found
+[    0.042731] Faking a node at [mem 0x0000000000000000-0x000000003ffdffff]
+[    0.043480] NODE_DATA(0) allocated [mem 0x3fe15000-0x3fe18fff]
+[    0.045781] Zone ranges:
+[    0.045872]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.045947]   DMA32    [mem 0x0000000001000000-0x000000003ffdffff]
+[    0.045986]   Normal   empty
+[    0.046027] Movable zone start for each node
+[    0.046079] Early memory node ranges
+[    0.046135]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.046287]   node   0: [mem 0x0000000000100000-0x000000003ffdffff]
+[    0.048921] Zeroed struct page in unavailable ranges: 130 pages
+[    0.049139] Initmem setup node 0 [mem 0x0000000000001000-0x000000003ffdffff]
+[    0.245540] kasan: KernelAddressSanitizer initialized
+[    0.245770] Intel MultiProcessor Specification v1.4
+[    0.245932] MPTABLE: OEM ID: BOCHSCPU
+[    0.245982] MPTABLE: Product ID: 0.1
+[    0.246021] MPTABLE: APIC at: 0xFEE00000
+[    0.247315] Processor #0 (Bootup-CPU)
+[    0.248080] IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.248285] Processors: 1
+[    0.248493] smpboot: Allowing 1 CPUs, 0 hotplug CPUs
+[    0.249562] PM: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.249638] PM: Registered nosave memory: [mem 0x0009f000-0x0009ffff]
+[    0.249690] PM: Registered nosave memory: [mem 0x000a0000-0x000effff]
+[    0.249720] PM: Registered nosave memory: [mem 0x000f0000-0x000fffff]
+[    0.249884] [mem 0x40000000-0xfffbffff] available for PCI devices
+[    0.250197] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.794514] setup_percpu: NR_CPUS:64 nr_cpumask_bits:64 nr_cpu_ids:1 nr_node_ids:1
+[    0.796757] percpu: Embedded 67 pages/cpu s245400 r0 d29032 u2097152
+[    0.801897] Built 1 zonelists, mobility grouping on.  Total pages: 257897
+[    0.802002] Policy zone: DMA32
+[    0.802658] Kernel command line: console=ttyS0 panic=-1 oops=panic adapt.selftest=0
+[    0.805003] Dentry cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.805252] Inode-cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.807012] mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.864632] Memory: 846132K/1048056K available (10244K kernel code, 2260K rwdata, 2368K rodata, 1128K init, 20788K bss, 201924K reserved, 0K cma-reserved)
+[    0.877629] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+[    0.892983] Running RCU self tests
+[    0.893160] rcu: Hierarchical RCU implementation.
+[    0.893201] rcu: 	RCU event tracing is enabled.
+[    0.893237] rcu: 	RCU lockdep checking is enabled.
+[    0.893283] rcu: 	RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=1.
+[    0.893455] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.893515] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=1
+[    0.900567] NR_IRQS: 4352, nr_irqs: 48, preallocated irqs: 16
+[    0.916424] Console: colour VGA+ 80x25
+[    0.923396] printk: console [ttyS0] enabled
+[    0.923505] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+[    0.923609] ... MAX_LOCKDEP_SUBCLASSES:  8
+[    0.923680] ... MAX_LOCK_DEPTH:          48
+[    0.923774] ... MAX_LOCKDEP_KEYS:        8192
+[    0.923860] ... CLASSHASH_SIZE:          4096
+[    0.924309] ... MAX_LOCKDEP_ENTRIES:     32768
+[    0.924418] ... MAX_LOCKDEP_CHAINS:      65536
+[    0.924497] ... CHAINHASH_SIZE:          32768
+[    0.924577]  memory used by lock dependency info: 6237 kB
+[    0.924708]  memory used for stack traces: 4224 kB
+[    0.924811]  per task-struct memory footprint: 1920 bytes
+[    0.933412] APIC: Switch to symmetric I/O mode setup
+[    0.942391] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.948031] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x2f96f9d6173, max_idle_ns: 440795370712 ns
+[    0.949225] Calibrating delay loop (skipped), value calculated using timer frequency.. 6603.07 BogoMIPS (lpj=3301538)
+[    0.949970] pid_max: default: 32768 minimum: 301
+[    0.953320] Mount-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[    0.953475] Mountpoint-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[    0.992519] process: using AMD E400 aware idle routine
+[    0.993059] Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+[    0.993181] Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+[    0.993568] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.994033] Spectre V2 : Mitigation: Retpolines
+[    0.994128] Spectre V2 : Spectre v2 / SpectreRSB mitigation: Filling RSB on context switch
+[    1.120714] Freeing SMP alternatives memory: 16K
+[    1.349634] smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
+[    1.370426] Performance Events: PMU not available due to virtualization, using software events only.
+[    1.374729] rcu: Hierarchical SRCU implementation.
+[    1.387515] smp: Bringing up secondary CPUs ...
+[    1.387989] smp: Brought up 1 node, 1 CPU
+[    1.388116] smpboot: Max logical packages: 1
+[    1.388251] smpboot: Total of 1 processors activated (6603.07 BogoMIPS)
+[    1.421210] devtmpfs: initialized
+[    1.453155] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    1.453484] futex hash table entries: 256 (order: 3, 32768 bytes, linear)
+[    1.462847] PM: RTC time: 07:57:57, date: 2026-11-23
+[    1.488453] cpuidle: using governor menu
+[    1.624417] HugeTLB registered 2.00 MiB page size, pre-allocated 0 pages
+[    1.642235] cryptomgr_test (18) used greatest stack depth: 30200 bytes left
+[    1.730053] pps_core: LinuxPPS API ver. 1 registered
+[    1.730443] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.731605] EDAC MC: Ver: 3.0.0
+[    1.744699] clocksource: Switched to clocksource tsc-early
+[    2.404042] VFS: Disk quotas dquot_6.6.0
+[    2.404884] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    2.599599] thermal_sys: Registered thermal governor 'step_wise'
+[    2.599721] thermal_sys: Registered thermal governor 'user_space'
+[    2.615315] Unpacking initramfs...
+[    3.034669] Freeing initrd memory: 1820K
+[    3.039109] platform rtc_cmos: registered platform RTC device (no PNP device found)
+[    3.054537] check: Scanning for low memory corruption every 60 seconds
+[    3.086155] Initialise system trusted keyrings
+[    3.090544] workingset: timestamp_bits=56 max_order=18 bucket_order=0
+[    3.356431] Key type asymmetric registered
+[    3.357096] Asymmetric key parser 'x509' registered
+[    3.358286] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 252)
+[    3.358758] io scheduler mq-deadline registered
+[    3.358926] io scheduler kyber registered
+[    3.368357] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+\xff[    3.666064] serial8250: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[    3.692244] Non-volatile memory driver v1.3
+[    3.909133] loop: module loaded
+[    3.921740] serio: i8042 KBD port at 0x60,0x64 irq 1
+[    3.922704] serio: i8042 AUX port at 0x60,0x64 irq 12
+[    3.955900] rtc_cmos rtc_cmos: registered as rtc0
+[    3.960367] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input0
+[    3.963941] rtc_cmos rtc_cmos: alarms up to one day, 114 bytes nvram
+[    3.971254] hidraw: raw HID events driver (C) Jiri Kosina
+[    3.995781] IPI shorthand broadcast: enabled
+[    3.996965] sched_clock: Marking stable (3968585567, 27501070)->(4007966968, -11880331)
+[    4.015596] Loading compiled-in X.509 certificates
+[    4.051375] PM:   Magic number: 2:942:976
+[    4.198743] Freeing unused kernel image memory: 1128K
+[    4.199666] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x2f96f9d6173, max_idle_ns: 440795370712 ns
+[    4.200595] clocksource: Switched to clocksource tsc
+[    4.209524] Write protecting the kernel read-only data: 16384k
+[    4.222627] Freeing unused kernel image memory: 2032K
+[    4.228657] Freeing unused kernel image memory: 1728K
+[    4.229029] Run /init as init process
+[    4.371603] busybox (46) used greatest stack depth: 28672 bytes left
+[    4.442690] busybox (48) used greatest stack depth: 27736 bytes left
+[    4.640752] input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input2
+ADAPT_TEST PASS off/pipeline-256m
+ADAPT_TEST PASS off/fcntl-sizes
+ADAPT_TEST PASS off/unprivileged-cap
+ADAPT_TEST PASS off/nonblock-full
+ADAPT_TEST PASS off/four-writers-four-readers
+ADAPT_TEST PASS on/pipeline-256m
+ADAPT_TEST PASS on/fcntl-sizes
+ADAPT_TEST PASS on/unprivileged-cap
+ADAPT_TEST PASS on/nonblock-full
+ADAPT_TEST PASS on/four-writers-four-readers
+# adaptive constraint tests
+ok 1 - disable adaptive controls
+ok 2 - enable adaptive controls
+ok 3 - set valid capacity bounds
+ok 4 - reject enabled=2 without changing settings
+ok 5 - reject negative enabled value
+ok 6 - reject zero minimum
+ok 7 - team interface accepts a one-slot minimum
+ok 8 - reject non-power-of-two minimum
+ok 9 - reject minimum above maximum
+ok 10 - reject zero maximum
+ok 11 - reject maximum below minimum
+ok 12 - reject non-power-of-two maximum
+ok 13 - reject excessive slot count
+ok 14 - reject integer overflow
+ok 15 - reject malformed integer
+ok 16 - allow equal minimum and maximum
+ok 17 - restore test minimum
+ok 18 - normal kernel exposes no test ioctl
+ok 19 - normal kernel exposes no raw resize ioctl
+ok 20 - normal kernel exposes no automatic test ioctl
+ok 21 - normal kernel exposes no accounting test ioctl
+ok 22 - normal kernel exposes no allocation fault control
+ok 23 - normal kernel exposes no allocation pause release
+ok 24 - normal kernel exposes no allocation fault status
+ok 25 - normal kernel exposes no waiting-writer test query
+ok 26 - only team slots names are registered, with no legacy aliases
+ok 27 - shared window and candidate controls have stub defaults
+ok 28 - reject maximum above current pipe-max-size
+ok 29 - window bounds reject invalid values without changing state
+ok 30 - normal kernel exposes no advisory check ioctl
+ok 31 - production kernel rejects the test oscillator index
+ok 32 - unprivileged: controls protected, EPERM preserves eligibility
+# 32 tests, 0 failed
+CONSTRAINT_TEST_RESULT: PASS
+ADAPT_TEST_RESULT: PASS
+[   24.758685] reboot: Restarting system
+[   24.758993] reboot: machine restart

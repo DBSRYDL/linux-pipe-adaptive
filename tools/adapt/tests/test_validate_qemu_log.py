@@ -15,13 +15,13 @@ def complete_log():
              'nonblock-full', 'four-writers-four-readers']
     lines = [f'ADAPT_TEST PASS {mode}/{name}'
              for mode in ['off', 'on'] for name in names]
-    lines += [f'ok {i} - constraint {i}' for i in range(1, 110)]
-    return '\n'.join(lines + ['# 109 tests, 0 failed',
+    lines += [f'ok {i} - constraint {i}' for i in range(1, 115)]
+    return '\n'.join(lines + ['# 114 tests, 0 failed',
         'CONSTRAINT_TEST_RESULT: PASS', 'ADAPT_TEST_RESULT: PASS']) + '\n'
 
 class ValidatorTest(unittest.TestCase):
     def test_complete(self):
-        self.assertEqual(validator.validate(complete_log(), True), 109)
+        self.assertEqual(validator.validate(complete_log(), True), 114)
 
     def test_missing_named_result(self):
         with self.assertRaises(ValueError):

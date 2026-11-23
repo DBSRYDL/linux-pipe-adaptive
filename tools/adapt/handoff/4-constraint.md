@@ -79,6 +79,8 @@ bash tools/adapt/run_qemu_test.sh --selftest
 - static BusyBox initramfs, off/on 각각 256 MiB 전송·수동 설정·일반 사용자
   상한·EAGAIN·4 writer/4 reader 검증.
 - 제약/UID 예산/강제 ENOMEM/pause 경합/생명주기/실제 tick 오실레이터.
+- 수동 128 KiB opt-out의 크기·카운터 보존, 일반 UID pipe 3개의 오실레이터
+  soft/hard 예산·denied_budget·반복 I/O payload 보존을 포함한다.
 - 결과 누락·중복·게스트 비정상 종료·커널 경고·sysctl 중복은 실패.
 - 상세 실행·로그·남은 팀 검토: `Documentation/pipe-adaptive-c-integration.md`.
 

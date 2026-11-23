@@ -628,6 +628,7 @@ int main(int argc, char **argv)
 	}
 	test_shared_interface();
 	test_tick_integration();
+	test_tick_budgets();
 	test_permissions();
 	restore_controls();
 done:

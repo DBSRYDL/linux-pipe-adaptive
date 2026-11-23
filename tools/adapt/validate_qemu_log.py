@@ -23,7 +23,7 @@ def validate(text, selftest):
     if len(summaries) != 1:
         raise ValueError('constraint summary missing or duplicated')
     count, failures = map(int, summaries[0])
-    if failures or count != len(tap) or count < (109 if selftest else 32):
+    if failures or count != len(tap) or count < (114 if selftest else 32):
         raise ValueError('incomplete constraint suite')
     if list(map(int, tap)) != list(range(1, count + 1)):
         raise ValueError('constraint sequence incomplete')
