@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 |---|---|
 | 담당 | 손의권 |
-| 브랜치 | stub → `main` 직접 PR / 이후 `feat/signal` |
-| 마감 | **stub: 11/18(수)**, 신호 수집 구현: 팀 합의 |
+| 브랜치 | stub → PR #7(`feat/pipe-constraints`)에 포함되어 `main` 반영 / 구현 `feat/signal-impl` |
+| 마감 | stub: 11/18(수) — 완료, 신호 수집 구현: 팀 합의 |
 | 앞 단계 | 없음 (커널 이벤트가 입력) |
 | 뒤 단계 | [2] 결정 정책 (최성욱) |
 
@@ -17,33 +17,37 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 
 ## 1. 해야 할 일
 
-### A. stub 커밋 (11/18까지, 다른 사람 전원이 이걸 기다림)
+### A. stub 커밋
 
 모든 함수가 **아무 일도 하지 않지만 컴파일·부팅되는** 뼈대를 `main`에 올린다.
 
-- [ ] `include/linux/pipe_adapt.h` — README §4 인터페이스 전체 (enum, 구조체, 함수 선언)
-- [ ] `fs/pipe_adapt.c`
+> **상태 (2026-11-23)**: 아래 전부 완료. stub 커밋(`c50453a`)은 원저자 정보를 유지한 채 PR #7(C안 통합, 김대준)에 포함되어 있어 별도 stub PR은 열지 않는다. 부팅 확인은 PR #7의 공용 runner(`tools/adapt/run_qemu_test.sh`)로 한다. stub 결정 사항은 #5.
+
+- [x] `include/linux/pipe_adapt.h` — README §4 인터페이스 전체 (enum, 구조체, 함수 선언)
+- [x] `fs/pipe_adapt.c`
   - `pipe_adapt_init()`: `memset(&p->adapt, 0, ...)`
   - `pipe_adapt_record()`: 빈 함수
-  - `pipe_adapt_tick()`: `if (!sysctl_pipe_adaptive || p->adapt.user_set) return;` 후 decide → allowed → resize 호출 골격
+  - `pipe_adapt_tick()`: decide → allowed → resize 호출 골격
   - `pipe_adapt_decide()`: `return p->buffers;` (변경 없음)
-  - `pipe_adapt_allowed()`: `return true;`
-  - `pipe_adapt_resize_locked()`: `return 0;`
-  - sysctl `fs.pipe-adaptive` (기본 0) — `register_sysctl("fs", table)`을 `fs_initcall`에서
-  - debugfs 디렉터리 `/sys/kernel/debug/pipe_adapt/` 와 카운터 파일 (README §7, 전부 0)
-- [ ] `include/linux/pipe_fs_i.h` — `struct pipe_inode_info` 끝에 `struct pipe_adapt_state adapt;`
-- [ ] `fs/Makefile` — `obj-y += pipe_adapt.o`
-- [ ] `fs/pipe.c` hook (아래 §2 위치표의 호출만, 내용은 빈 함수)
-- [ ] 빌드 → QEMU 수동 부팅 → `ls /proc/sys/fs/pipe-adaptive`, `ls /sys/kernel/debug/pipe_adapt/` 확인 → 로그 첨부해 PR
+  - `pipe_adapt_allowed()` / `pipe_adapt_resize_locked()`: stub (PR #7에서 [4] C안 구현으로 대체)
+  - sysctl `fs.pipe-adaptive` (기본 0) — `register_sysctl("fs", table)`을 `fs_initcall`에서 (PR #7에서 단일 테이블로 통합)
+  - debugfs 디렉터리 `/sys/kernel/debug/pipe_adapt/` 와 카운터 파일 (README §7)
+- [x] `include/linux/pipe_fs_i.h` — `struct pipe_inode_info` 끝에 `struct pipe_adapt_state adapt;` (+ `#include <linux/pipe_adapt.h>` 1줄, #5 결정 4)
+- [x] `fs/Makefile` — `obj-y += pipe_adapt.o`
+- [x] `fs/pipe.c` hook (아래 §2 위치표의 호출만, 내용은 빈 함수)
+- [x] 빌드 → QEMU 부팅 → sysctl·debugfs 파일 확인
 
-### B. 신호 수집 구현 (`feat/signal`)
+### B. 신호 수집 구현 (`feat/signal-impl`)
 
-- [ ] `pipe_adapt_record()`에서 이벤트별로 stats 갱신 (§4 표)
-- [ ] full/empty 대기 시간 측정 (`ktime_get_ns()`를 `pipe_wait()` 전후)
-- [ ] `occ_max`: write 루프에서 버퍼를 하나 채울 때마다 갱신
-- [ ] `last_full`, `last_active` 갱신 (jiffies)
-- [ ] (권장) off일 때 비용 0: `DEFINE_STATIC_KEY_FALSE(pipe_adapt_key)`, sysctl handler에서 `static_branch_enable/disable`
-- [ ] (권장) 검증용 덤프: sysctl `fs.pipe-adaptive-debug=1`이면 pipe 해제 시 stats를 `pr_info`로 1줄 출력 → §5 실험과 [2]의 시뮬레이션 입력에 사용
+> **상태 (2026-11-23)**: 구현 완료, PR 미개설. PR #7 merge 후 `main` 기준으로 rebase해서 PR을 연다 (`fs/pipe_adapt.c`·`pipe_adapt.h` 충돌 예상).
+
+- [x] `pipe_adapt_record()`에서 이벤트별로 stats 갱신 (§4 표)
+- [x] full/empty 대기 시간 측정 — `ktime_get_ns()`는 `pipe_adapt_wait_begin/end()` 안에서만 (`pipe_wait()` 전후)
+- [x] `occ_max` — 계획(write 루프에서 매번 갱신)과 달리 **write 끝·full 대기 시작·EAGAIN**에서 갱신. 한 write 호출 안에서 `nrbufs`는 락을 쥔 동안 증가만 하므로 이 지점들의 값이 정확한 최대값이고, 복사 루프(L488)에 hook이 필요 없다
+- [x] `last_full`, `last_active` 갱신 (jiffies)
+- [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
+- [ ] **off일 때 비용 0 (#1 결정 완료, 구현은 #9)** — static key와 inline wrapper는 구현됨. `pa_collect_when_off`를 `false`로 바꿔 key가 `fs.pipe-adaptive`를 따르게 한다. key 전환은 [4]의 `pipe_adapt_sysctl()`에 넣는다 (§4-1, #9).
+- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). 컬럼은 #4 논의 중 (`user_set` 컬럼 추가, debug=2 window 출력).
 
 ---
 
@@ -55,15 +59,19 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 | `include/linux/pipe_fs_i.h` | `struct pipe_inode_info` 끝 | `struct pipe_adapt_state adapt;` |
 | `fs/pipe_adapt.c` | 신규 | `record()`, `init()`, sysctl·debugfs 등록, `tick()` 골격 |
 | `fs/Makefile` | | `obj-y += pipe_adapt.o` |
-| `fs/pipe.c` `pipe_write` | L496–500 `O_NONBLOCK` 분기 안 | `record(PA_EV_EAGAIN, 0)` — 압력만, grow 안 함 |
-| `fs/pipe.c` `pipe_write` | L488 `pipe->nrbufs = ++bufs;` 직후 | `occ_max` 갱신 |
-| `fs/pipe.c` `pipe_write` | L511–513 `pipe_wait(pipe)` 전후 | `last_full = jiffies`, 시간 측정 → `record(PA_EV_FULL_WAIT, ns)` |
-| `fs/pipe.c` `pipe_write` | L515 `out:` 뒤, L516 `__pipe_unlock` **직전** | `if (ret > 0) record(PA_EV_WRITE, ret);` → `pipe_adapt_tick(pipe);` |
-| `fs/pipe.c` `pipe_read` | L374 `pipe_wait(pipe)` 전후 | 시간 측정 → `record(PA_EV_EMPTY_WAIT, ns)` |
+| `fs/pipe.c` `pipe_write` | L433–434 merge 경로 (`buf->len += ret` 직전) | `record(PA_EV_MERGE, 0)` — experimental |
+| `fs/pipe.c` `pipe_write` | L496–500 `O_NONBLOCK` 분기 안 | `record(ret ? PA_EV_NB_PARTIAL : PA_EV_EAGAIN, 0)` — 압력만, grow 안 함 (#5 결정 3) |
+| `fs/pipe.c` `pipe_write` | L511–513 `waiting_writers++` 뒤 `pipe_wait(pipe)` 전후 | `t0 = pipe_adapt_wait_begin(pipe, PA_EV_FULL_WAIT)` / `pipe_adapt_wait_end(pipe, PA_EV_FULL_WAIT, t0)` — `last_full`, `occ_max`, `max_waiting_writers`, 대기 횟수·시간, `full_rewaits` |
+| `fs/pipe.c` `pipe_write` | L515 `out:` 뒤, L516 `__pipe_unlock` **직전** | `if (ret > 0) record(PA_EV_WRITE, ret);` → `pipe_adapt_tick(pipe);` (`occ_max`, `occ_sum` 포함) |
+| `fs/pipe.c` `pipe_read` | L360–362 `O_NONBLOCK` 분기 안 | `record(PA_EV_EMPTY_EAGAIN, 0)` — experimental |
+| `fs/pipe.c` `pipe_read` | L374 `pipe_wait(pipe)` 전후 | `pipe_adapt_wait_begin/end(pipe, PA_EV_EMPTY_WAIT, …)` |
 | `fs/pipe.c` `pipe_read` | L376 `__pipe_unlock` **직전** | `if (ret > 0) record(PA_EV_READ, ret);` → `pipe_adapt_tick(pipe);` |
-| `fs/pipe.c` `alloc_pipe_info` | L666~, `pipe->bufs` 할당 성공 후 | `pipe_adapt_init(pipe);` |
+| `fs/pipe.c` `alloc_pipe_info` | L694–700, `pipe->bufs` 할당 성공 후 | `pipe_adapt_init(pipe);` (`t_created` 기록) — **static key 밖, 항상 호출** |
+| `fs/pipe.c` `free_pipe_info` | L711, `account_pipe_buffers()` **전** | `pipe_adapt_release(pipe);` — [1]은 debug dump만 (#2). **static key 밖, 항상 호출** |
 
 - `pipe_write`의 `goto out` 경로(-EPIPE 등)도 전부 `out:`을 지나므로 hook 하나로 커버된다.
+- L488(`pipe->nrbufs = ++bufs;`)에는 hook을 두지 않는다. `occ_max`는 write 끝과 full 대기 시작에서 정확히 잡힌다 (§1B).
+- `fs/pipe.c`가 부르는 `pipe_adapt_record/wait_begin/wait_end/tick`은 static key 하나를 보는 inline wrapper다 (README §4, §4-1).
 - `pipe_wait()`는 내부에서 mutex를 풀었다 다시 잡는다. 대기 시간 측정은 이 함수 **바깥**에서.
 
 ---
@@ -82,7 +90,12 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | `PA_EV_READ` | 읽은 바이트 | read 호출 종료 |
 | `PA_EV_FULL_WAIT` | 대기 ns | writer가 full로 잠들었다 깸 |
 | `PA_EV_EMPTY_WAIT` | 대기 ns | reader가 empty로 잠들었다 깸 |
-| `PA_EV_EAGAIN` | 0 | `O_NONBLOCK` writer가 full을 만남 |
+| `PA_EV_EAGAIN` | 0 | `O_NONBLOCK` writer가 full을 만나 **한 바이트도 못 씀** |
+| `PA_EV_NB_PARTIAL` | 0 | `O_NONBLOCK` writer가 일부 쓴 뒤 full을 만남 (#5 결정 3) |
+| `PA_EV_EMPTY_EAGAIN` | 0 | `O_NONBLOCK` reader가 empty를 만남 (experimental) |
+| `PA_EV_MERGE` | 0 | 작은 write가 마지막 슬롯에 병합됨 (experimental) |
+
+대기 이벤트는 `record()`를 직접 부르지 않고 `pipe_adapt_wait_begin()`/`pipe_adapt_wait_end()`로 감싼다. `wait_end()`가 경과 ns로 `record(PA_EV_*_WAIT, ns)`를 호출한다. **대기 1회 = `pipe_wait()` 호출 1회** (#5 결정 1).
 
 **호출 조건**: 항상 `pipe->mutex` 보유 상태. 그래서 stats 갱신에 atomic이 필요 없다.
 
@@ -98,15 +111,40 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | `full_waits` / `full_wait_ns` | 회 / ns | writer 대기 | 누적 |
 | `empty_waits` / `empty_wait_ns` | 회 / ns | reader 대기 | 누적 |
 | `eagain` | 회 | nonblock writer 압력 | 누적 |
-| `occ_max` | slot | 이번 window 최대 점유 | **구간** (예외: tick이 decide 후 0으로 리셋) |
+| `occ_max` | slot | 이번 window 최대 점유 (write 끝·full 대기 시작·EAGAIN 시점의 `nrbufs`) | **구간** (예외: [2]가 window를 실제로 판단해 `t_last_decide`가 바뀐 뒤 `tick()`이 0으로 리셋, resize 시 새 크기로 clamp) |
+| experimental 12개 (#3) | | `nb_partial`, `empty_eagain`, `write_calls`, `read_calls`, `full_rewaits`, `occ_sum`, `occ_samples`, `merges`, `max_waiting_writers`, `resizes`, `occ_max_life`, `t_created` | 단위·기록 위치·누적/구간은 `include/linux/pipe_adapt.h` kerneldoc |
 | `last_full` | jiffies | 마지막 full 대기 진입 | 시각 |
 | `last_active` | jiffies | 마지막 read/write | 시각 |
 
 **계약**
 - 누적 필드는 절대 리셋하지 않는다. 구간 값은 [2]가 `snap`과의 차이로 계산한다.
-- `occ_max`만 예외로, 누적 최대값은 판단에 쓸모가 없어서 window마다 리셋한다. 리셋은 `tick()`이 decide 직후에 한다.
+- `occ_max`만 예외로, 누적 최대값은 판단에 쓸모가 없어서 window마다 리셋한다. 리셋은 `tick()`이 decide 직후, **[2]가 실제로 window를 판단한 경우(`t_last_decide`가 바뀐 경우)에만** 한다. window가 안 지나 decide가 현재 크기를 그냥 반환한 tick에서는 리셋하지 않는다.
 - 필드를 **추가**하는 건 자유. 의미를 바꾸거나 삭제하려면 [2]와 합의.
 - [2]가 기존 신호로 계산할 수 없는 조건을 원하면 → 이벤트 1개 + hook 1줄 추가는 [1]이 한다.
+- 필드를 추가하면 `snap`도 같이 커진다. pipe 객체는 현재 `kmalloc-512`에 104 B 여유가 있으므로(x86_64 비디버그 기준, #3) 추가 필드 합계 약 52 B까지는 메모리 비용 0.
+
+### 4-1. `fs.pipe-adaptive=0`일 때 동작 (#1 결정, 구현 #9)
+
+| 대상 | off(`=0`)일 때 | 이유 |
+|---|---|---|
+| read/write 경로 hook: `record`, `wait_begin/end`, `tick` | **전부 건너뜀** (static key, `ktime_get_ns()` 포함) | 고정 64 KiB baseline을 `=0`으로 재므로, hook 비용이 baseline에 섞이면 안 된다. vanilla vs stub 차이 ≈ 0이 목표 |
+| `pipe_adapt_init()` | 항상 호출 | `t_created` 등 초기값. off에서 만든 pipe도 나중에 on에서 쓰일 수 있다 |
+| `pipe_adapt_release()` | 항상 호출 (dump는 `debug=1`일 때만) | 해제 시점 처리를 on/off와 무관하게 대칭으로 |
+| `total_slots` / `peak_total_slots` | **항상 갱신** ([3] 소유, [3] 코드) | 예약 용량 baseline을 off에서 재야 하고, init/free 비대칭으로 값이 틀어지는 것을 막는다 (#1, #2) |
+
+- **static key 전환**: `DEFINE_STATIC_KEY_FALSE(pipe_adapt_key)`는 `pipe_adapt.c`에 둔다. `enabled`가 바뀔 때 [4]의 `pipe_adapt_sysctl()`에서 `static_branch_enable/disable`을 부른다. sleep할 수 있으므로 `spin_lock(&pipe_adapt_config_lock)` 구간 **밖**, `pipe_adapt_sysctl_mutex` 구간 안에서 부른다 (#9에서 [4] 확인 중).
+- **on 전환 시점**: 이미 열려 있던 pipe는 stats가 0부터 시작한다 (누적값이 전환 이후 값만 반영). [2]는 delta만 쓰므로 문제없다.
+- **대기 도중 전환**: `wait_begin()`이 수집 중이 아니어서 0을 반환한 대기는 `wait_end()`가 무시한다 (그 1회는 빠진다).
+- **debug dump**: off에서는 stats가 비어 있으므로 dump 실험은 항상 `fs.pipe-adaptive=1`로 한다 (§5-1과 같음).
+- README §2 문구는 [1] 구현 PR에서 "off이면 read/write 경로의 모든 hook([1] 수집 포함)을 건너뛴다. 단, `total_slots` 계열 카운터는 off에서도 갱신한다"로 고친다.
+
+### 4-2. debug dump 형식 (#4)
+
+- 컬럼은 `fs/pipe_adapt.c`의 `pa_dump_cols[]` 표 **한 곳**에서만 정의한다. dump 줄과 debugfs `dump_columns`(CSV 헤더)가 모두 이 표에서 생성된다.
+- 컬럼을 바꾸면 `PA_DUMP_VERSION`을 올린다 (debugfs `dump_version`, dump 첫 컬럼 `v`).
+- 현재 v1: 메타 `v,pipe_id,life_ms,buffers` → README §4 핵심 필드(구조체 순서) → #3 experimental 필드(#3 표 순서).
+- 출력 형식: `pipe_adapt_dump: <csv>` 1줄, `fs.pipe-adaptive-debug=1`일 때 pipe 해제 시.
+- **[#4 논의 중]** 메타 그룹 `buffers` 뒤에 `user_set` 컬럼 추가(v2), `fs.pipe-adaptive-debug`를 0/1/2로 확장, debug=2(window마다 1줄, `pipe_adapt_win:` 접두어)는 [2]가 tick 안에 출력.
 
 ---
 
@@ -124,17 +162,19 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | 느린 writer + 빠른 reader | `empty_waits`↑, `full_waits`≈0, `occ_max` 작음 |
 | `O_NONBLOCK` writer가 full pipe에 계속 write | `eagain`↑, `full_waits`=0 |
 | 1 MiB 전송 후 종료 | `bytes_in` = `bytes_out` = 1048576 |
+| `fs.pipe-adaptive=0`에서 같은 워크로드 | stats 전부 0 (§4-1) |
 
 ### 5-2. 오버헤드 (KVM, `config-perf`)
 
 | 조건 | 측정 |
 |---|---|
 | vanilla 5.4.214 | 기준 |
-| hook 있음, `pipe-adaptive=0` | off일 때 비용 (static key 쓰면 ≈0이어야 함) |
+| hook 있음, `pipe-adaptive=0` | off일 때 비용 — static key로 **vanilla와 차이 ≈ 0이어야 함** (#1) |
 | hook 있음, `pipe-adaptive=1`, decide = no-op | 수집 자체 비용 |
 
 - 워크로드: 1-byte ping-pong 왕복 시간, 64 KiB 블록 스트리밍 처리량. 10회 반복 후 중앙값.
 - 목표치는 결과를 보고 팀이 정한다. 보고서에는 "%p 저하"로 적는다.
+- debug dump를 켠 실행의 성능 숫자는 쓰지 않는다 (#4, [5]).
 
 ### 5-3. (선택) [2]용 실측 trace
 
@@ -144,9 +184,9 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 ## 6. 완료 기준
 
-- [ ] stub이 `main`에 merge됨. 빌드 OK, 부팅 OK, sysctl·debugfs 파일이 보임
-- [ ] 5-1 표 4개 시나리오가 기대대로 나옴
-- [ ] 5-2 결과 표를 PR에 첨부
+- [ ] stub이 `main`에 merge됨 (PR #7). 빌드 OK, 부팅 OK, sysctl·debugfs 파일이 보임
+- [ ] 5-1 표 시나리오가 기대대로 나옴
+- [ ] 5-2 결과 표를 PR에 첨부 (off 조건 ≈ 0 확인 포함)
 - [ ] `run_qemu_test.sh` 통과 (adaptive off/on), lockdep·KASAN 경고 없음
 
 ---
@@ -154,12 +194,13 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 ## 7. 주의 사항
 
 - hook 안에서 **sleep 금지, 메모리 할당 금지**. 카운터 덧셈만.
-- 1차에서 제외: `fs/splice.c`의 splice/vmsplice/tee 경로는 수집하지 않는다. 그래서 splice 위주 워크로드는 신호가 비어 보인다. 평가 때 이 점을 명시한다.
-- reader 쪽 `O_NONBLOCK` EAGAIN(L361)은 1차에서 기록하지 않는다. 필요하면 `PA_EV_EMPTY_EAGAIN`을 추가한다.
+- 1차에서 제외: `fs/splice.c`의 splice/vmsplice/tee 경로는 수집하지 않는다. 그래서 splice 위주 워크로드는 신호가 비어 보인다. 평가 때 이 점을 명시한다. (`total_slots`에는 splice 내부 pipe도 포함된다, #5 결정 5)
+- reader 쪽 `O_NONBLOCK` EAGAIN(L361)은 experimental `empty_eagain`으로 기록한다 (`PA_EV_EMPTY_EAGAIN`, #3). 정책 판단에 쓰지 않으면 정리 대상.
 - 대소문자를 구분하지 않는 macOS에서는 커널 트리가 깨진다(netfilter 헤더 충돌). 빌드·commit은 Linux에서.
 
 ## 8. 다른 담당과 합의할 것
 
-- [2]: 리셋되는 `occ_max` 외에 구간 필드가 더 필요한지
-- [3]: `pipe_adapt_init()` 안에서 debugfs `total_slots`를 갱신하는 코드를 [3]이 넣는다 (계정 담당)
-- [5]: debug 덤프 출력 형식(CSV 컬럼 순서)
+- [2]: 리셋되는 `occ_max` 외에 구간 필드가 더 필요한지 → #3에서 G3·G4 시간 신호 정의 대기
+- [3]: `total_slots`는 [3] 소유, [3] 코드에서 생성·resize·해제 때 off에서도 갱신 (#1, #2). [1]의 `pipe_adapt_init()`/`pipe_adapt_release()`/`pipe_adapt_note_resize()` 안에서는 하지 않는다 (#5 결정 6)
+- [4]: `pipe_adapt_sysctl()`에서 static key 전환 (#9)
+- [5]: debug 덤프 출력 형식(CSV 컬럼 순서) → #4
