@@ -11,6 +11,7 @@
 #define _LINUX_PIPE_ADAPT_H
 
 #include <linux/types.h>
+#include <linux/pipe_adapt_policy.h>
 
 #ifdef PIPE_ADAPT_SELFTEST
 #include <linux/completion.h>
@@ -49,9 +50,22 @@ struct pipe_adapt_stats {
 	 */
 };
 
+/*
+ * [2] owns: the cumulative fields of struct pipe_adapt_stats at the last
+ * decision. Only fields that need a window delta are kept (#3); occ_max is
+ * reset per window and timestamps are read directly.
+ */
+struct pipe_adapt_snap {
+	u64 bytes_in, bytes_out;
+	u64 full_wait_ns, empty_wait_ns;
+	u32 full_waits, empty_waits;
+	u32 eagain;
+};
+
 struct pipe_adapt_state {		/* embedded in pipe_inode_info */
 	struct pipe_adapt_stats st;
-	struct pipe_adapt_stats snap;	/* [2] owns: snapshot of last window */
+	struct pipe_adapt_snap snap;	/* [2] owns: snapshot of last window */
+	struct pa_policy_state pol;	/* [2] owns: per-pipe policy state */
 	unsigned long t_last_decide;	/* [2] owns */
 	bool user_set;			/* [4] owns: F_SETPIPE_SZ was used */
 #ifdef PIPE_ADAPT_SELFTEST
@@ -81,7 +95,11 @@ int pipe_adapt_resize_locked(struct pipe_inode_info *p, unsigned int nr_slots);
 void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 			    unsigned int new_slots);
 
-/* Condition candidates: one function per candidate, selected by sysctl. */
+/*
+ * Condition candidates: one function per candidate, selected by sysctl.
+ * The implemented candidates live in <linux/pipe_adapt_policy.h> and take
+ * a window delta instead (handoff 2 §3), so userspace can run them too.
+ */
 typedef bool (*pa_cond_fn)(struct pipe_inode_info *p,
 			   struct pipe_adapt_state *s);
 
@@ -91,8 +109,10 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p,
  * @min_slots: minimum automatic capacity, in buffer slots
  * @max_slots: maximum automatic capacity, in buffer slots
  * @window_ms: minimum time between policy decisions
- * @grow: grow candidate index (99 is selftest-only)
- * @shrink: shrink candidate index (99 is selftest-only)
+ * @grow: grow candidate index (enum pa_grow_index; 99 is selftest-only)
+ * @shrink: shrink candidate index (enum pa_shrink_index; 99 is selftest-only)
+ * @debug: 0 off, 1 per-pipe dump on release ([1]), 2 per-window trace ([2])
+ * @params: policy parameters, 0 = default ([0],[1] grow, [2],[3] shrink)
  *
  * Bounds are powers of two and min_slots <= max_slots. A slot represents
  * PAGE_SIZE bytes of capacity, not a resident page or an occupied slot.
@@ -103,6 +123,8 @@ struct pipe_adapt_config {
 	unsigned int max_slots;
 	unsigned int window_ms;
 	unsigned int grow, shrink;
+	unsigned int debug;
+	int params[PA_NR_PARAMS];
 };
 
 void pipe_adapt_get_config(struct pipe_adapt_config *config);
