@@ -18,7 +18,8 @@ def complete_log():
     lines += ['[0.0] smp: Brought up 1 node, 4 CPUs']
     lines += [f'ok {i} - constraint {i}' for i in range(1, 115)]
     return '\n'.join(lines + ['# 114 tests, 0 failed',
-        'CONSTRAINT_TEST_RESULT: PASS', 'ADAPT_TEST_RESULT: PASS']) + '\n'
+        'CONSTRAINT_TEST_RESULT: PASS', 'POLICY_TEST PASS sysctl-validation',
+        'POLICY_TEST_RESULT: PASS', 'ADAPT_TEST_RESULT: PASS']) + '\n'
 
 class ValidatorTest(unittest.TestCase):
     def test_complete(self):
@@ -55,7 +56,9 @@ class ValidatorTest(unittest.TestCase):
     def test_false_success(self):
         for text in [complete_log().replace('ADAPT_TEST_RESULT: PASS\n', ''),
                      complete_log() + 'not ok 95 - failure\n',
-                     complete_log() + 'ADAPT_TEST FAIL on/pipeline-256m\n']:
+                     complete_log() + 'ADAPT_TEST FAIL on/pipeline-256m\n',
+                     complete_log().replace('POLICY_TEST_RESULT: PASS\n', ''),
+                     complete_log() + 'POLICY_TEST FAIL stream-G1-S1\n']:
             with self.assertRaises(ValueError):
                 validator.validate(text, True)
 
