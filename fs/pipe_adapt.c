@@ -253,6 +253,20 @@ int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
 	return ret;
 }
 
+/*
+ * Gate for every read/write-path hook (record, wait_begin/end, tick): on
+ * only while fs.pipe-adaptive=1, so the off cost is ~0 (#1). Hooks outside
+ * the I/O path (init, note_resize, release) are not gated.
+ */
+DEFINE_STATIC_KEY_FALSE(pipe_adapt_key);
+
+/*
+ * jiffies of the last 0->1 switch, written before the config is published.
+ * Stats freeze while off, so a pipe whose t_last_decide predates this must
+ * not treat the off period as idle windows; tick() restarts its baseline.
+ */
+static unsigned long pa_enabled_at;
+
 #ifdef CONFIG_SYSCTL
 static DEFINE_MUTEX(pipe_adapt_sysctl_mutex);
 
@@ -282,11 +296,13 @@ static int pipe_adapt_sysctl(struct ctl_table *table, int write,
 	struct pipe_adapt_config next;
 	struct ctl_table temporary = *table;
 	unsigned int *field, value;
+	bool was_enabled;
 	int ret;
 
 	/* Serialize cross-field validation, including the userspace parse. */
 	mutex_lock(&pipe_adapt_sysctl_mutex);
 	pipe_adapt_get_config(&next);
+	was_enabled = next.enabled;
 	if (table->data == &pipe_adapt_config.enabled)
 		field = &next.enabled;
 	else if (table->data == &pipe_adapt_config.min_slots)
@@ -317,10 +333,24 @@ static int pipe_adapt_sysctl(struct ctl_table *table, int write,
 		goto out;
 	}
 
+	if (next.enabled && !was_enabled)
+		WRITE_ONCE(pa_enabled_at, jiffies);
+
 	/* User memory access must stay outside this short snapshot lock. */
 	spin_lock(&pipe_adapt_config_lock);
 	pipe_adapt_config = next;
 	spin_unlock(&pipe_adapt_config_lock);
+
+	/*
+	 * Flip the hook key after publishing (#9). static_branch_*() may
+	 * sleep, so it runs outside the spinlock but under the sysctl mutex,
+	 * which keeps the key in step with the last published enabled value.
+	 * Hooks still recheck config.enabled, so the short gap is harmless.
+	 */
+	if (next.enabled && !was_enabled)
+		static_branch_enable(&pipe_adapt_key);
+	else if (!next.enabled && was_enabled)
+		static_branch_disable(&pipe_adapt_key);
 out:
 	mutex_unlock(&pipe_adapt_sysctl_mutex);
 	return ret;
@@ -385,26 +415,6 @@ static struct ctl_table pipe_adapt_sysctls[] = {
 #endif /* CONFIG_SYSCTL */
 
 /* ---- [1] signal collection ---------------------------------------- */
-
-DEFINE_STATIC_KEY_FALSE(pipe_adapt_key);
-
-/*
- * TODO(#1): the off-mode boundary is decided here and only here.
- *   true:  hooks collect even while fs.pipe-adaptive=0 (README §2 as written)
- *   false: hooks are patched out while off, so the off cost is ~0 (#1)
- * Only called from the initcall for now; while this is true the key never
- * changes. If it becomes false, pipe_adapt_sysctl() must call this after
- * publishing a new config.enabled.
- */
-static const bool pa_collect_when_off = true;
-
-static void pa_sync_collect_key(void)
-{
-	if (pa_collect_when_off || pipe_adapt_config_enabled())
-		static_branch_enable(&pipe_adapt_key);
-	else
-		static_branch_disable(&pipe_adapt_key);
-}
 
 /*
  * [1] signal totals over all pipes: per-cpu because they are updated on
@@ -664,7 +674,7 @@ unsigned int pipe_adapt_decide(struct pipe_inode_info *p,
 	return p->buffers;
 }
 
-void pipe_adapt_tick(struct pipe_inode_info *p)
+void __pipe_adapt_tick(struct pipe_inode_info *p)
 {
 	struct pipe_adapt_config config;
 	unsigned int target, window;
@@ -682,6 +692,14 @@ void pipe_adapt_tick(struct pipe_inode_info *p)
 	    !time_after_eq(jiffies, p->adapt.t_last_decide +
 			  msecs_to_jiffies(config.window_ms)))
 		return;
+	/*
+	 * First decision since fs.pipe-adaptive went 0->1 (#9): drop the
+	 * pre-off baseline so [2] starts a fresh window (t_last_decide == 0)
+	 * instead of replaying the whole off period as idle windows.
+	 * pa_enabled_at is ordered before config by pipe_adapt_config_lock.
+	 */
+	if (time_before(p->adapt.t_last_decide, READ_ONCE(pa_enabled_at)))
+		p->adapt.t_last_decide = 0;
 	target = pipe_adapt_decide(p, &p->adapt);
 	p->adapt.st.occ_max = 0;
 	atomic64_inc(&pa_decide_count);
@@ -734,7 +752,6 @@ static int __init pipe_adapt_init_interfaces(void)
 	struct dentry *dir, *sig;
 	unsigned long i;
 
-	pa_sync_collect_key();
 #ifdef CONFIG_SYSCTL
 	if (!register_sysctl("fs", pipe_adapt_sysctls))
 		return -ENOMEM;

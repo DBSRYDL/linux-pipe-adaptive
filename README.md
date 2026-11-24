@@ -65,7 +65,7 @@ pipe_write / pipe_read
 ```
 
 - 모든 hook은 **`pipe->mutex`를 이미 잡은 상태**에서 실행된다. 이 경로에서 pipe 락을 다시 잡지 않는다.
-- `fs.pipe-adaptive=0`(기본값)이면 [2] 이후를 전부 건너뛴다.
+- `fs.pipe-adaptive=0`(기본값)이면 read/write 경로의 모든 hook([1] 수집 포함: `record`, `wait_begin/end`, `tick`)을 static key로 건너뛴다. 단, `total_slots` 계열 카운터는 off에서도 갱신한다 (#1, #9).
 - window 판정: `time_after(jiffies, s->t_last_decide + window)`. 매 I/O마다 정책 전체를 돌리지 않는다.
 
 ---

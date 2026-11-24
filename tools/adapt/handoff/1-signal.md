@@ -46,7 +46,7 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] `occ_max` — 계획(write 루프에서 매번 갱신)과 달리 **write 끝·full 대기 시작·EAGAIN**에서 갱신. 한 write 호출 안에서 `nrbufs`는 락을 쥔 동안 증가만 하므로 이 지점들의 값이 정확한 최대값이고, 복사 루프(L488)에 hook이 필요 없다
 - [x] `last_full`, `last_active` 갱신 (jiffies)
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
-- [ ] **off일 때 비용 0 (#1 결정 완료, 구현은 #9)** — static key와 inline wrapper는 구현됨. `pa_collect_when_off`를 `false`로 바꿔 key가 `fs.pipe-adaptive`를 따르게 한다. key 전환은 [4]의 `pipe_adapt_sysctl()`에 넣는다 (§4-1, #9).
+- [x] **off일 때 비용 0 (#1, #9)** — `record`, `wait_begin/end`, `tick` 모두 static key inline wrapper. key는 `pipe_adapt_sysctl()`이 `enabled` 변경 시 전환한다 (§4-1). tick 안의 `READ_ONCE` fast path([4], PR #7)는 그대로 둔다.
 - [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug == 1`일 때 dump만 한다 (§4-2).
 - [ ] **G3·G4 시간 신호 `empty_ns`, `below_half_ns` (#3 제안, 11/25(수) 18:00까지 이견 없으면 확정)** — `ktime_get_ns()`를 상태 전환 시에만 읽음. 측정 지점은 read/write 끝과 `wait_begin()`, resize 시 `note_resize()`에서 구간을 끊음. [2]용 helper `pipe_adapt_time_signals()`(누적값 + 현재 상태). dump v+1
 - `t_last_decide`·`last_active`는 `pipe_adapt_init()`에서 초기화하지 않는다. PR #12가 `t_last_decide == 0`을 "새 pipe의 첫 window" 표시로 쓴다 (PR #12 리뷰).
@@ -137,11 +137,12 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | `pipe_adapt_release()` | 항상 호출 (dump는 `debug=1`일 때만) | 해제 시점 처리를 on/off와 무관하게 대칭으로 |
 | `total_slots` / `peak_total_slots` | **항상 갱신** ([3] 소유, [3] 코드) | 예약 용량 baseline을 off에서 재야 하고, init/free 비대칭으로 값이 틀어지는 것을 막는다 (#1, #2) |
 
-- **static key 전환**: `DEFINE_STATIC_KEY_FALSE(pipe_adapt_key)`는 `pipe_adapt.c`에 둔다. `enabled`가 바뀔 때 [4]의 `pipe_adapt_sysctl()`에서 `static_branch_enable/disable`을 부른다. sleep할 수 있으므로 `spin_lock(&pipe_adapt_config_lock)` 구간 **밖**, `pipe_adapt_sysctl_mutex` 구간 안에서 부른다 (#9에서 [4] 확인 중).
-- **on 전환 시점**: 이미 열려 있던 pipe는 stats가 0부터 시작한다 (누적값이 전환 이후 값만 반영). [2]는 delta만 쓰므로 문제없다.
+- **static key 전환**: `DEFINE_STATIC_KEY_FALSE(pipe_adapt_key)`는 `pipe_adapt.c`에 둔다. `enabled`가 바뀔 때 [4]의 `pipe_adapt_sysctl()`에서 `static_branch_enable/disable`을 부른다. sleep할 수 있으므로 `spin_lock(&pipe_adapt_config_lock)` 구간 **밖**, `pipe_adapt_sysctl_mutex` 구간 안에서 부른다 (#9에서 [4] 동의). 새 config를 게시한 뒤 전환하며, hook 안의 `config.enabled` 재확인은 유지한다.
+- **on 전환 시점**: off 동안 stats는 멈춰 있다가 on이 되면 **초기화 없이 그 값에서 이어서** 쌓인다. [2]는 delta만 쓰므로 문제없다.
+  - 기준 시각: off 전에 판단한 적이 있는 pipe는 `t_last_decide`가 off 이전 값으로 남는다. 그대로 두면 off 기간 전체가 `idle_windows`로 잡혀 idle catch-up이 잘못 shrink한다. 그래서 sysctl이 0→1 시각(`pa_enabled_at`)을 기록하고, tick이 그보다 이른 `t_last_decide`를 0("첫 window")으로 되돌린다. [2]는 첫 window에서 snap을 새로 잡고 keep을 반환한다 (#9).
 - **대기 도중 전환**: `wait_begin()`이 수집 중이 아니어서 0을 반환한 대기는 `wait_end()`가 무시한다 (그 1회는 빠진다).
 - **debug dump**: off에서는 stats가 비어 있으므로 dump 실험은 항상 `fs.pipe-adaptive=1`로 한다 (§5-1과 같음).
-- README §2 문구는 [1] 구현 PR에서 "off이면 read/write 경로의 모든 hook([1] 수집 포함)을 건너뛴다. 단, `total_slots` 계열 카운터는 off에서도 갱신한다"로 고친다.
+- README §2 문구는 [1] 구현 PR에서 "off이면 read/write 경로의 모든 hook([1] 수집 포함)을 건너뛴다. 단, `total_slots` 계열 카운터는 off에서도 갱신한다"로 고쳤다.
 
 ### 4-2. debug 출력 형식 (#4 합의)
 
@@ -229,5 +230,5 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 - [2]: G3·G4 시간 신호 → #3에 [1] 제안 (`empty_ns`, `below_half_ns`, PR #12 `struct pa_delta`와 같은 이름). idle window 동안의 시간은 [2]가 `empty_now`/`below_half_now`로 판단해 delta에서 뺀다 (`elapsed_ms`가 활성 구간만이므로)
 - [3]: `total_slots`는 [3] 소유, [3] 코드에서 생성·resize·해제 때 off에서도 갱신 (#1, #2). [1]의 `pipe_adapt_init()`/`pipe_adapt_release()`/`pipe_adapt_note_resize()` 안에서는 하지 않는다 (#5 결정 6)
-- [4]: `pipe_adapt_sysctl()`에서 static key 전환 (#9)
+- [4]: `pipe_adapt_sysctl()`에서 static key 전환 — #9 합의, [1] 구현 PR에서 반영
 - [5]: debug 덤프 출력 형식 → #4 합의 완료 (§4-2). bpftrace 호출 단위 trace는 [5]가 [2]의 시뮬레이터 입력용으로 따로 제공

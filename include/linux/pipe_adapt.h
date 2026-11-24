@@ -105,7 +105,9 @@ struct pipe_adapt_stats {
  * @st:            signals, written by [1]
  * @snap:          copy of @st at the last decided window; [2] owns
  * @t_last_decide: jiffies when [2] last decided a window; [2] owns.
- *                 tick() resets @st.occ_max when this changes
+ *                 tick() resets @st.occ_max when this changes, and resets
+ *                 this to 0 ("first window") on the first decision after
+ *                 fs.pipe-adaptive goes 0->1
  * @user_set:      F_SETPIPE_SZ was used, pipe is excluded; [4] owns
  * @test_alloc_flags:  PIPE_ADAPT_SELFTEST only: resize allocation fault
  *                     injection (PIPE_ADAPT_TEST_*)
@@ -130,10 +132,12 @@ u64 __pipe_adapt_wait_begin(struct pipe_inode_info *p,
 			    enum pipe_adapt_event ev);
 void __pipe_adapt_wait_end(struct pipe_inode_info *p, enum pipe_adapt_event ev,
 			   u64 t0);
+void __pipe_adapt_tick(struct pipe_inode_info *p);
 
 /*
- * Single gate for every I/O-path hook. Whether it follows fs.pipe-adaptive
- * is decided in one place, pa_sync_collect_key() in fs/pipe_adapt.c (#1).
+ * Single gate for every read/write-path hook below. It is on only while
+ * fs.pipe-adaptive=1; pipe_adapt_sysctl() flips it (#1, #9). Stats do not
+ * advance while off, so policy code must only use deltas across windows.
  */
 DECLARE_STATIC_KEY_FALSE(pipe_adapt_key);
 
@@ -163,7 +167,12 @@ static inline void pipe_adapt_wait_end(struct pipe_inode_info *p,
 		__pipe_adapt_wait_end(p, ev, t0);
 }
 
-void pipe_adapt_tick(struct pipe_inode_info *p);	/* [2] -> [4] -> [3] */
+/* Window check, then [2] -> [4] -> [3]. */
+static inline void pipe_adapt_tick(struct pipe_inode_info *p)
+{
+	if (pipe_adapt_collecting())
+		__pipe_adapt_tick(p);
+}
 
 unsigned int pipe_adapt_decide(struct pipe_inode_info *p,
 			       struct pipe_adapt_state *s);
