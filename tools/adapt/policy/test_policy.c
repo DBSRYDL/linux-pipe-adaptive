@@ -391,6 +391,139 @@ static void test_fuzz_pow2(void)
 	}
 }
 
+/*
+ * PR #12 review [P2]: every accepted params/window pair must behave as
+ * written, also above 65535 windows (the counters used to be u16).
+ */
+static struct pa_delta quiet_win(unsigned int cur)
+{
+	struct pa_delta d = win(cur);
+
+	d.elapsed_ms = 1;
+	d.window_ms = 1;
+	d.occ_max = 0;
+	return d;
+}
+
+/* Returns the 1-based window in which the size first changes, 0 if never. */
+static unsigned int first_change(unsigned int shrink, int period_param,
+				 unsigned int limit, unsigned int *target)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = quiet_win(64);
+	unsigned int i, t;
+
+	pp.window_ms = 1;
+	pp.p[2] = period_param;
+	for (i = 1; i <= limit; i++) {
+		t = decide(&ps, &d, 0, shrink, &pp);
+		if (t != 64) {
+			*target = t;
+			return i;
+		}
+	}
+	*target = 64;
+	return 0;
+}
+
+static void test_large_params(void)
+{
+	static const int periods[] = { 65535, 65536, 70000 };
+	unsigned int i, t, at;
+
+	for (i = 0; i < 3; i++) {
+		at = first_change(PA_SHRINK_S1, periods[i], 80000, &t);
+		CHECK(at == (unsigned int)periods[i] && t == 32,
+		      "S1 K=%d: shrink at window %u to %u", periods[i], at, t);
+		at = first_change(PA_SHRINK_S2, periods[i], 80000, &t);
+		CHECK(at == (unsigned int)periods[i] && t == 32,
+		      "S2 T=%d ms: shrink at window %u to %u", periods[i], at,
+		      t);
+	}
+	/* S3 H = 400000 ms -> 80000 windows per bucket */
+	at = first_change(PA_SHRINK_S3, 400000, 450000, &t);
+	CHECK(at == 400000 && t == 1, "S3 H=400000: change at %u to %u", at, t);
+	at = first_change(PA_SHRINK_S3, 327675, 400000, &t);
+	CHECK(at == 327675 && t == 1, "S3 65535/bucket: change at %u", at);
+	at = first_change(PA_SHRINK_S3, 327680, 400000, &t);
+	CHECK(at == 327680 && t == 1, "S3 65536/bucket: change at %u", at);
+}
+
+static void test_large_idle(void)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = quiet_win(64);
+
+	pp.window_ms = 1;
+	pp.p[2] = 70000;
+	d.idle_windows = 69999;	/* + this window = exactly K */
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S1, &pp) == 32, "S1 K-1 idle + 1");
+	memset(&ps, 0, sizeof(ps));
+	d.idle_windows = 69998;
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S1, &pp) == 64, "S1 one short");
+	CHECK(ps.s1_low == 69999, "S1 remainder %u", ps.s1_low);
+
+	memset(&ps, 0, sizeof(ps));
+	d.idle_windows = 0xffffffffU;	/* ~49 days idle */
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S1, &pp) == 1, "S1 huge idle");
+	memset(&ps, 0, sizeof(ps));
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S2, &pp) == 1, "S2 huge idle");
+	memset(&ps, 0, sizeof(ps));
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S3, &pp) == 1, "S3 huge idle");
+	CHECK(pa_double(PA_WINDOWS_MAX) == PA_WINDOWS_MAX &&
+	      pa_double(PA_WINDOWS_MAX / 2 + 1) == PA_WINDOWS_MAX &&
+	      pa_double(3) == 6, "doubling saturates");
+	CHECK(pa_inc(PA_WINDOWS_MAX) == PA_WINDOWS_MAX && pa_inc(1) == 2,
+	      "increment saturates");
+}
+
+static void test_replay_matches_division(void)
+{
+	unsigned int i, seed = 7;
+
+	for (i = 0; i < 20000; i++) {
+		u32 period = (u32)(rand_r(&seed) % 100000) + 1;
+		u32 count = (u32)rand_r(&seed) % (2 * period);
+		u32 idle = (i & 1) ? (u32)rand_r(&seed) * 2U + 1 :
+				     (u32)rand_r(&seed) % (3 * period);
+		u64 total = (u64)count + idle;
+		u32 c = count, steps = pa_replay(&c, idle, period);
+
+		CHECK(steps == (u32)(total / period) &&
+		      c == (u32)(total % period),
+		      "replay count=%u idle=%u period=%u", count, idle, period);
+	}
+}
+
+/* The bounded idle replay must equal pushing a 0 window idle times. */
+static void test_s3_idle_matches_loop(void)
+{
+	unsigned int i, j, seed = 11;
+
+	for (i = 0; i < 5000; i++) {
+		struct pa_params pp = params();
+		struct pa_policy_state a, b;
+		u32 per, idle;
+
+		pp.window_ms = 1;
+		pp.p[2] = rand_r(&seed) % 60 + 1;
+		per = pa_s3_bucket_windows(&pp);
+		memset(&a, 0, sizeof(a));
+		for (j = 0; j < (unsigned int)rand_r(&seed) % 80; j++)
+			pa_s3_push(&a, rand_r(&seed) % 200, &pp);
+		b = a;
+		idle = rand_r(&seed) % (4 * PA_S3_BUCKETS * per + 3);
+		pa_s3_push_idle(&a, idle, &pp);
+		for (j = 0; j < idle; j++)
+			pa_s3_push(&b, 0, &pp);
+		CHECK(!memcmp(&a, &b, sizeof(a)),
+		      "S3 idle replay per=%u idle=%u", per, idle);
+	}
+}
+
+
 int main(void)
 {
 	test_g1();
@@ -408,6 +541,10 @@ int main(void)
 	test_g5_denied();
 	test_partial_shrink();
 	test_fuzz_pow2();
+	test_large_params();
+	test_large_idle();
+	test_replay_matches_division();
+	test_s3_idle_matches_loop();
 	printf("%s: %d checks, %d failures\n",
 	       failures ? "FAIL" : "PASS", checks, failures);
 	return failures ? 1 : 0;

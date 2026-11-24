@@ -77,13 +77,17 @@ struct pa_policy_state {
 	u64 g5_acc_bytes;	/* bytes_out during verification */
 	u32 g5_base_ms, g5_acc_ms;
 	u32 prev_slots;		/* p->buffers at the previous decision */
+	/*
+	 * Window counters are u32: any accepted params/window pair fits
+	 * (params are int, a window is at least 1 ms).
+	 */
+	u32 s1_low;		/* consecutive low-occupancy windows */
+	u32 s2_quiet;		/* windows since the last full */
+	u32 s2_t;		/* current S2 period in windows, 0 = default */
+	u32 g5_cooldown;	/* windows left before G5 may grow again */
+	u32 g5_backoff;		/* next cooldown in windows, 0 = default */
+	u32 s3_win;		/* windows in the current S3 bucket */
 	u16 s3_max[PA_S3_BUCKETS];	/* per-bucket max occupancy, slots */
-	u16 s1_low;		/* consecutive low-occupancy windows */
-	u16 s2_quiet;		/* windows since the last full */
-	u16 s2_t;		/* current S2 period in windows, 0 = default */
-	u16 g5_cooldown;	/* windows left before G5 may grow again */
-	u16 g5_backoff;		/* next cooldown in windows, 0 = default */
-	u16 s3_win;		/* windows in the current S3 bucket */
 	u8 s3_idx, s3_filled;
 	u8 g5_phase;		/* enum pa_g5_phase */
 	u8 g5_verified;		/* verification windows seen */
@@ -119,6 +123,7 @@ enum pa_g5_phase {
 #define PA_S3_HEADROOM_PERMILLE	1250	/* p[3]: x1.25 */
 
 #define PA_U16_MAX		0xffffU
+#define PA_WINDOWS_MAX		0x7fffffffU	/* cap for doubled periods */
 
 static inline u32 pa_param(const struct pa_params *pp, int i, u32 def)
 {
@@ -139,6 +144,17 @@ static inline u32 pa_windows(u32 ms, u32 window_ms)
 static inline u16 pa_u16(u32 v)
 {
 	return v > PA_U16_MAX ? PA_U16_MAX : (u16)v;
+}
+
+/* saturating +1 and x2 for window counters */
+static inline u32 pa_inc(u32 v)
+{
+	return v < PA_WINDOWS_MAX ? v + 1 : v;
+}
+
+static inline u32 pa_double(u32 v)
+{
+	return v > PA_WINDOWS_MAX / 2 ? PA_WINDOWS_MAX : v * 2;
 }
 
 static inline u32 pa_roundup_pow2(u32 v)
@@ -164,12 +180,12 @@ static inline bool pa_ratio_ge(u64 ns, u32 permille, u32 elapsed_ms)
 	return elapsed_ms && ns >= (u64)permille * elapsed_ms * 1000ULL;
 }
 
-static inline u16 pa_s2_period(struct pa_policy_state *ps,
+static inline u32 pa_s2_period(struct pa_policy_state *ps,
 			       const struct pa_params *pp)
 {
 	if (!ps->s2_t)
-		ps->s2_t = pa_u16(pa_windows(pa_param(pp, 2, PA_S2_T_MS),
-					     pp->window_ms));
+		ps->s2_t = pa_windows(pa_param(pp, 2, PA_S2_T_MS),
+				      pp->window_ms);
 	return ps->s2_t;
 }
 
@@ -183,6 +199,15 @@ static inline u32 pa_s3_bucket_windows(const struct pa_params *pp)
 	return b ? b : 1;
 }
 
+static inline void pa_s3_rotate(struct pa_policy_state *ps)
+{
+	ps->s3_win = 0;
+	ps->s3_idx = (ps->s3_idx + 1) % PA_S3_BUCKETS;
+	ps->s3_max[ps->s3_idx] = 0;
+	if (ps->s3_filled < PA_S3_BUCKETS)
+		ps->s3_filled++;
+}
+
 static inline void pa_s3_push(struct pa_policy_state *ps, u32 occ,
 			      const struct pa_params *pp)
 {
@@ -190,13 +215,31 @@ static inline void pa_s3_push(struct pa_policy_state *ps, u32 occ,
 
 	if (occ > ps->s3_max[ps->s3_idx])
 		ps->s3_max[ps->s3_idx] = pa_u16(occ);
-	if (++ps->s3_win >= per) {
-		ps->s3_win = 0;
-		ps->s3_idx = (ps->s3_idx + 1) % PA_S3_BUCKETS;
-		ps->s3_max[ps->s3_idx] = 0;
-		if (ps->s3_filled < PA_S3_BUCKETS)
-			ps->s3_filled++;
+	if (++ps->s3_win >= per)
+		pa_s3_rotate(ps);
+}
+
+/* Same result as pa_s3_push(ps, 0, pp) @idle times, in bounded time. */
+static inline void pa_s3_push_idle(struct pa_policy_state *ps, u32 idle,
+				   const struct pa_params *pp)
+{
+	u32 per = pa_s3_bucket_windows(pp);
+	u32 left = ps->s3_win < per ? per - ps->s3_win : 1;
+	u32 full, i;
+
+	if (idle < left) {
+		ps->s3_win += idle;
+		return;
 	}
+	idle -= left;
+	pa_s3_rotate(ps);
+	full = idle / per;
+	/* After PA_S3_BUCKETS rotations every bucket is 0; skip the rest. */
+	if (full > PA_S3_BUCKETS)
+		full = PA_S3_BUCKETS + full % PA_S3_BUCKETS;
+	for (i = 0; i < full; i++)
+		pa_s3_rotate(ps);
+	ps->s3_win = idle % per;
 }
 
 static inline u32 pa_s3_target(const struct pa_policy_state *ps, u32 cur,
@@ -216,34 +259,45 @@ static inline u32 pa_s3_target(const struct pa_policy_state *ps, u32 cur,
 	return want < cur ? want : cur;
 }
 
+/*
+ * Add @idle windows to a counter that fires every @period windows.
+ * Returns how many times it fired and leaves the remainder in @count.
+ * 32-bit only: no 64-bit division in the kernel.
+ */
+static inline u32 pa_replay(u32 *count, u32 idle, u32 period)
+{
+	u32 steps = *count / period + idle / period;
+	u32 rem = *count % period + idle % period;	/* < 2 * period */
+
+	if (rem >= period) {
+		rem -= period;
+		steps++;
+	}
+	*count = rem;
+	return steps;
+}
+
 /* ---- idle catch-up: the selected shrink condition replays idle windows - */
 
 static inline u32 pa_catch_up(struct pa_policy_state *ps, u32 shrink,
 			      u32 cur, u32 idle, const struct pa_params *pp)
 {
-	u32 period, total, i, n;
+	u32 steps;
 
 	if (!idle)
 		return cur;
 	switch (shrink) {
 	case PA_SHRINK_S1:
 		/* idle windows have occ_max = 0 < cap/D */
-		period = pa_param(pp, 2, PA_S1_K);
-		total = ps->s1_low + idle;
-		ps->s1_low = pa_u16(total % period);
-		return pa_shift_down(cur, total / period);
+		steps = pa_replay(&ps->s1_low, idle, pa_param(pp, 2, PA_S1_K));
+		return pa_shift_down(cur, steps);
 	case PA_SHRINK_S2:
-		period = pa_s2_period(ps, pp);
-		total = ps->s2_quiet + idle;
-		ps->s2_quiet = pa_u16(total % period);
-		if (total / period)
+		steps = pa_replay(&ps->s2_quiet, idle, pa_s2_period(ps, pp));
+		if (steps)
 			ps->s2_armed = 1;
-		return pa_shift_down(cur, total / period);
+		return pa_shift_down(cur, steps);
 	case PA_SHRINK_S3:
-		n = PA_S3_BUCKETS * pa_s3_bucket_windows(pp);
-		n = idle < n ? idle : n;
-		for (i = 0; i < n; i++)
-			pa_s3_push(ps, 0, pp);
+		pa_s3_push_idle(ps, idle, pp);
 		return cur;	/* the active window decides from it */
 	default:
 		return cur;	/* shrink off: no idle shrink either (#8) */
@@ -300,11 +354,11 @@ static inline int pa_grow_eval(struct pa_policy_state *ps, u32 grow,
 				return 0;
 			}
 			if (!ps->g5_backoff)
-				ps->g5_backoff = pa_u16(pa_windows(
+				ps->g5_backoff = pa_windows(
 					pa_param(pp, 1, PA_G5_COOLDOWN_MS),
-					pp->window_ms));
+					pp->window_ms);
 			ps->g5_cooldown = ps->g5_backoff;
-			ps->g5_backoff = pa_u16((u32)ps->g5_backoff * 2);
+			ps->g5_backoff = pa_double(ps->g5_backoff);
 			return -1;	/* best-effort revert (#3) */
 		}
 		if (ps->g5_cooldown) {
@@ -336,7 +390,7 @@ static inline void pa_shrink_observe(struct pa_policy_state *ps, u32 shrink,
 	switch (shrink) {
 	case PA_SHRINK_S1:
 		if ((u64)d->occ_max * pa_param(pp, 3, PA_S1_DIV) < cur)
-			ps->s1_low = pa_u16((u32)ps->s1_low + 1);
+			ps->s1_low = pa_inc(ps->s1_low);
 		else
 			ps->s1_low = 0;
 		break;
@@ -345,7 +399,7 @@ static inline void pa_shrink_observe(struct pa_policy_state *ps, u32 shrink,
 		if (d->full_waits)
 			ps->s2_quiet = 0;
 		else
-			ps->s2_quiet = pa_u16((u32)ps->s2_quiet + 1);
+			ps->s2_quiet = pa_inc(ps->s2_quiet);
 		break;
 	case PA_SHRINK_S3:
 		pa_s3_push(ps, d->occ_max, pp);
@@ -406,7 +460,7 @@ static inline bool pa_note_result(struct pa_policy_state *ps, u32 cur)
 		ps->s2_quiet = 0;
 	} else if (ps->s2_armed) {
 		/* S2: growing again after an S2 shrink doubles T */
-		ps->s2_t = pa_u16((u32)ps->s2_t * 2);
+		ps->s2_t = pa_double(ps->s2_t);
 		ps->s2_armed = 0;
 	}
 	return true;
@@ -449,8 +503,8 @@ static inline u32 pa_policy_decide(struct pa_policy_state *ps,
 	if (grow == PA_GROW_G5 && ps->g5_cooldown) {
 		u32 c = ps->g5_cooldown;
 
-		ps->g5_cooldown = pa_u16(c > d->idle_windows ?
-					 c - d->idle_windows : 0);
+		ps->g5_cooldown = c > d->idle_windows ?
+			c - d->idle_windows : 0;
 	}
 	base = pa_catch_up(ps, shrink, cur, d->idle_windows, pp);
 	pa_shrink_observe(ps, shrink, d, base, pp);

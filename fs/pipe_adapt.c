@@ -518,7 +518,12 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 	}
 #endif
 	if (!s->t_last_decide) {
-		/* First window of this pipe: start measuring from now. */
+		/*
+		 * First window: a new pipe, or adaptive was switched off and
+		 * on again (the tick clears t_last_decide then, #9). Start
+		 * measuring from now and drop history from before the gap.
+		 */
+		memset(&s->pol, 0, sizeof(s->pol));
 		pa_snap_take(&s->snap, st);
 		s->t_last_decide = now;
 		return p->buffers;
