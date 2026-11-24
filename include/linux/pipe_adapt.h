@@ -184,8 +184,8 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 			    unsigned int new_slots);
 
 /*
- * Called when the pipe is freed; emits the debug dump. No lock needed: last
- * reference. TODO(#2): not hooked into free_pipe_info() until approved.
+ * Called from free_pipe_info() before pipe->buffers is released (#2); emits
+ * the debug dump. Not gated by pipe_adapt_key. No lock needed: last reference.
  */
 void pipe_adapt_release(struct pipe_inode_info *p);
 

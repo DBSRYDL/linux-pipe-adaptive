@@ -809,7 +809,7 @@ void free_pipe_info(struct pipe_inode_info *pipe)
 {
 	int i;
 
-	/* TODO(#2): pipe_adapt_release(pipe) here, before buffers is dropped */
+	pipe_adapt_release(pipe);	/* before buffers is dropped (#2) */
 	(void) account_pipe_buffers(pipe->user, pipe->buffers, 0);
 	free_uid(pipe->user);
 	for (i = 0; i < pipe->buffers; i++) {

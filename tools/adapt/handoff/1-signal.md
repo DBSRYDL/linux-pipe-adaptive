@@ -47,10 +47,10 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] `last_full`, `last_active` 갱신 (jiffies)
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
 - [x] **off일 때 비용 0 (#1, #9)** — `record`, `wait_begin/end`, `tick` 모두 static key inline wrapper. key는 `pipe_adapt_sysctl()`이 `enabled` 변경 시 전환한다 (§4-1). tick 안의 `READ_ONCE` fast path([4], PR #7)는 그대로 둔다.
-- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug == 1`일 때 dump만 한다 (§4-2).
+- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결 완료 (#2). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug == 1`일 때 dump만 한다 (§4-2).
 - [ ] **G3·G4 시간 신호 `empty_ns`, `below_half_ns` (#3 제안, 11/25(수) 18:00까지 이견 없으면 확정)** — `ktime_get_ns()`를 상태 전환 시에만 읽음. 측정 지점은 read/write 끝과 `wait_begin()`, resize 시 `note_resize()`에서 구간을 끊음. [2]용 helper `pipe_adapt_time_signals()`(누적값 + 현재 상태). dump v+1
 - `t_last_decide`·`last_active`는 `pipe_adapt_init()`에서 초기화하지 않는다. PR #12가 `t_last_decide == 0`을 "새 pipe의 첫 window" 표시로 쓴다 (PR #12 리뷰).
-- [ ] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
+- [x] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
 
 ---
 

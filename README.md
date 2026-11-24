@@ -170,6 +170,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | `include/linux/pipe_fs_i.h` | `struct pipe_adapt_state adapt;` 1줄 | [1] (stub) |
 | `include/linux/pipe_adapt.h` | 신규 헤더 | [1] (stub), 이후 공용 |
 | `fs/pipe.c` | `pipe_write`/`pipe_read` 끝·대기 전후 hook, `alloc_pipe_info` init hook | [1] |
+| `fs/pipe.c` | `free_pipe_info()` 맨 앞(`account_pipe_buffers()` 전) `pipe_adapt_release()` 해제 hook (#2) | [1] |
 | `fs/pipe.c` | `pipe_resize_locked()` 및 공통 회계/ring 처리. 내부 `pipe_resize_auto_locked()`가 원자적 UID 예산 최종 검사 | [3], 제약 통합 검토 |
 | `fs/pipe.c` | `pipe_fcntl`(F_SETPIPE_SZ)에서 `user_set` 설정 | [4] |
 | `fs/Makefile` | `obj-y += pipe_adapt.o` | [1] (stub) |
