@@ -47,7 +47,7 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] `last_full`, `last_active` 갱신 (jiffies)
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
 - [ ] **off일 때 비용 0 (#1 결정 완료, 구현은 #9)** — static key와 inline wrapper는 구현됨. `pa_collect_when_off`를 `false`로 바꿔 key가 `fs.pipe-adaptive`를 따르게 한다. key 전환은 [4]의 `pipe_adapt_sysctl()`에 넣는다 (§4-1, #9).
-- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). 컬럼은 #4 논의 중 (`user_set` 컬럼 추가, debug=2 window 출력).
+- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). #4 합의에 따라 `user_set` 컬럼 추가(v2), `fs.pipe-adaptive-debug`를 0/1/2로 확장 (§4-2).
 - [ ] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
 
 ---
@@ -140,13 +140,34 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 - **debug dump**: off에서는 stats가 비어 있으므로 dump 실험은 항상 `fs.pipe-adaptive=1`로 한다 (§5-1과 같음).
 - README §2 문구는 [1] 구현 PR에서 "off이면 read/write 경로의 모든 hook([1] 수집 포함)을 건너뛴다. 단, `total_slots` 계열 카운터는 off에서도 갱신한다"로 고친다.
 
-### 4-2. debug dump 형식 (#4)
+### 4-2. debug 출력 형식 (#4 합의)
 
+`fs.pipe-adaptive-debug` (0/1/2, 기본 0)는 [1]이 등록한다. [4]의 `pipe_adapt_sysctl()`을 거치지 않고 `pipe_adapt_sysctls[]`에 별도 항목(`proc_dointvec_minmax`, 범위 0–2)으로 넣는다.
+
+| | debug=1 (해제 시 dump) | debug=2 (window 판단 trace) |
+|---|---|---|
+| 담당 | [1] (`pipe_adapt_release()`) | [2] (`pipe_adapt_tick()` 안) |
+| 출력 | `pr_info` → dmesg | `trace_printk` → ftrace 링버퍼 |
+| 접두어 | `pipe_adapt_dump:` | `pipe_adapt_win:` |
+| 시점 | pipe 해제 시 1줄 | tick이 window를 판단할 때마다 1줄 |
+| 컬럼 | 아래 v2 | `v, pipe_id, t_ms, elapsed_ms, cur_slots, nrbufs, target, new_slots, result` + delta 필드 (handoff 2 §3 `struct pa_delta` 순서) |
+
+**debug=1 컬럼**
 - 컬럼은 `fs/pipe_adapt.c`의 `pa_dump_cols[]` 표 **한 곳**에서만 정의한다. dump 줄과 debugfs `dump_columns`(CSV 헤더)가 모두 이 표에서 생성된다.
 - 컬럼을 바꾸면 `PA_DUMP_VERSION`을 올린다 (debugfs `dump_version`, dump 첫 컬럼 `v`).
-- 현재 v1: 메타 `v,pipe_id,life_ms,buffers` → README §4 핵심 필드(구조체 순서) → #3 experimental 필드(#3 표 순서).
-- 출력 형식: `pipe_adapt_dump: <csv>` 1줄, `fs.pipe-adaptive-debug=1`일 때 pipe 해제 시.
-- **[#4 논의 중]** 메타 그룹 `buffers` 뒤에 `user_set` 컬럼 추가(v2), `fs.pipe-adaptive-debug`를 0/1/2로 확장, debug=2(window마다 1줄, `pipe_adapt_win:` 접두어)는 [2]가 tick 안에 출력.
+- **v2**: 메타 `v,pipe_id,life_ms,buffers,user_set` → README §4 핵심 필드(구조체 순서) → #3 experimental 필드(#3 표 순서). `user_set`은 `F_SETPIPE_SZ`로 크기를 정한 pipe를 분석에서 걸러내기 위한 것이다 ([5]).
+
+**debug=2 참고** ([2] 구현, 컬럼 정의는 handoff 2)
+- `t_ms`는 `ktime_get_ns()`(CLOCK_MONOTONIC) 기준이다. [5]의 측정과 같은 시간축이다.
+- `result`는 반환값이 아니라 allowed 결과와 `cur_slots`·`new_slots`·`target` 비교로 정한다 (denied / 변경 없음 / grow / shrink / 부분 shrink). PR #7의 `pipe_adapt_resize_locked()`는 성공과 보류 모두 0을 반환하기 때문이다.
+- adaptive=0이면 tick이 돌지 않으므로 debug=2 출력도 없다 (§4-1).
+
+**수집**
+- debug=1: `dmesg | grep pipe_adapt_dump: | cut -d' ' -f2-`. pipe가 많으면(W5) printk 버퍼가 넘칠 수 있으니 `CONFIG_LOG_BUF_SHIFT`를 키우거나 `dmesg -w`로 계속 수집한다.
+- debug=2: dmesg가 아니라 `/sys/kernel/debug/tracing/trace_pipe`(또는 `trace`)에서 읽는다. 링버퍼는 가득 차면 오래된 줄을 덮어쓰므로, 긴 실험은 `trace_pipe`로 계속 읽거나 `buffer_size_kb`를 키운다.
+- `pipe_id`는 두 출력 모두 같은 `%p` 해시라 같은 실행 안에서 이어 붙일 수 있다.
+- dump·trace를 켠 실행의 성능 숫자는 쓰지 않는다 ([5]).
+- `trace_printk()`가 들어가면 부팅 시 "trace_printk() being used" NOTICE가 뜬다. 기능 문제는 없고, 최종 정리 때 [2]가 tracepoint 전환을 검토한다.
 
 ---
 
@@ -206,4 +227,4 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 - [2]: 리셋되는 `occ_max` 외에 구간 필드가 더 필요한지 → #3에서 G3·G4 시간 신호 정의 대기
 - [3]: `total_slots`는 [3] 소유, [3] 코드에서 생성·resize·해제 때 off에서도 갱신 (#1, #2). [1]의 `pipe_adapt_init()`/`pipe_adapt_release()`/`pipe_adapt_note_resize()` 안에서는 하지 않는다 (#5 결정 6)
 - [4]: `pipe_adapt_sysctl()`에서 static key 전환 (#9)
-- [5]: debug 덤프 출력 형식(CSV 컬럼 순서) → #4
+- [5]: debug 덤프 출력 형식 → #4 합의 완료 (§4-2). bpftrace 호출 단위 trace는 [5]가 [2]의 시뮬레이터 입력용으로 따로 제공
