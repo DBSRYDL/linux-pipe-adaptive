@@ -15,6 +15,7 @@ def complete_log():
              'nonblock-full', 'four-writers-four-readers']
     lines = [f'ADAPT_TEST PASS {mode}/{name}'
              for mode in ['off', 'on'] for name in names]
+    lines += ['[0.0] smp: Brought up 1 node, 4 CPUs']
     lines += [f'ok {i} - constraint {i}' for i in range(1, 115)]
     return '\n'.join(lines + ['# 114 tests, 0 failed',
         'CONSTRAINT_TEST_RESULT: PASS', 'ADAPT_TEST_RESULT: PASS']) + '\n'
@@ -22,6 +23,10 @@ def complete_log():
 class ValidatorTest(unittest.TestCase):
     def test_complete(self):
         self.assertEqual(validator.validate(complete_log(), True), 114)
+
+    def test_single_cpu_guest_is_rejected(self):
+        with self.assertRaises(ValueError):
+            validator.validate(complete_log().replace('4 CPUs', '1 CPU'), True)
 
     def test_missing_named_result(self):
         with self.assertRaises(ValueError):

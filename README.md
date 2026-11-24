@@ -10,8 +10,6 @@ Linux pipe 버퍼 크기를 워크로드에 따라 **커널이 자동으로 grow
 
 ## 0. 연구 목표와 평가 지표
 
-> C안 구현 정렬: `feat/pipe-constraints`는 PR #6의 README/stub을 포함하고, 아래 계약으로 원자적 예산 예약·부분 shrink를 보존한다. 팀 최종 리뷰와 실제 정책/신호 구현 병합은 별도다.
-
 **자원 절약 중심** (2026-11-11 결정)
 
 | 구분 | 지표 |
@@ -138,7 +136,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 - **`user->pipe_bufs` 갱신은 [3]만 한다.** [4]는 "이 크기가 허용되는가"만 판단하고 상태를 바꾸지 않는다.
   - [4]는 **조정된 목표 크기**로 사전 판단한다. 원래 target이 범위 밖이라는 이유만으로 clamp 전에 거절하지 않는다.
   - [3]의 실행 함수는 **원래 target**을 받아 범위를 다시 계산하고, grow 증가분을 원자적으로 예약한 뒤 soft/hard 한도를 재검사한다. 사전 허용은 예약이 아니다.
-  - grow 실패·예산 거절 시 예약을 복구하고, shrink는 실제 ring 변경 성공 후에만 계정을 차감한다. `pipe->mutex`는 서로 다른 pipe의 UID 회계를 직렬화하지 않는다.
+  - grow 실패·예산 거절 시 예약을 복구하고, shrink는 실제 ring 변경 성공 후에만 계정을 차감한다. 이 shrink 차감 순서는 vanilla의 선차감·실패 복구 순서와 다르며 동시 grow에 더 보수적이다. `pipe->mutex`는 서로 다른 pipe의 UID 회계를 직렬화하지 않는다.
   - 자동 grow는 root도 제한을 따른다. 수동 `F_SETPIPE_SZ`의 기존 capability 예외는 유지한다.
   - clamp는 min/max·현재 점유 슬롯을 반영하고 요청 방향을 뒤집지 않는다. 변경 불가능하면 현 크기를 유지한다. 반환값 0은 성공 또는 보류, `-EINVAL`/`-EPERM`/`-ENOMEM` 등은 실패다.
   - 설정 변경은 snapshot 의미다. 진행 중 요청은 취득한 설정으로 완료할 수 있다. tick은 최적화 실패를 원래 I/O 오류로 전파하지 않는다.
@@ -201,10 +199,10 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 
 | 파일 | 의미 |
 |---|---|
-| `grow_count` / `shrink_count` | resize 성공 횟수 |
+| `grow_count` / `shrink_count` | 자동 resize 성공 횟수만. 수동 F_SETPIPE_SZ·raw resize 제외 |
 | `ebusy_count` | 점유 때문에 shrink 거절된 횟수 |
 | `denied_count` | 전체 불허 횟수 (`denied_range` + `denied_budget`) |
-| `denied_range` / `denied_budget` | 범위/형식 보류와 예산 거절. 사전 거절 또는 최종 예약 거절 각각 1회 |
+| `denied_range` / `denied_budget` | 형식/불가능한 범위와 예산 거절. 이미 도달한 방향 경계는 유지로 처리하며 점유 차단은 ebusy_count에 기록 |
 | `enomem_count` | 자동 실행 할당 실패 횟수 |
 | `decide_count` | 정책 판단 호출 횟수 (오버헤드 추정용) |
 
@@ -314,12 +312,14 @@ main                 vanilla 5.4.214 + stub (항상 부팅 가능)
 | 날짜 | 결정 |
 |---|---|
 | 2026-11-11 | 자원 절약 중심 목표, idle shrink lazy, EAGAIN 압력만 기록, `F_GETPIPE_SZ` 실제 cap 반환, 수치는 baseline 후 |
+| 2026-11-24 | C안: 원자적 UID 예산 예약·부분 shrink, 자동 전용 카운터, off/user_set/window fast path. 기본 min=2 임시 유지, 정책 실험 min=16/max=256, 최종 기본값은 baseline 후 확정. static key wrapper/sysctl 전환은 #9의 [1] 후속 작업 |
 | 2026-11-16 | 5개 모듈·담당 확정, stub(손의권, ~11/18), QEMU 스크립트·config(김대준), 신호 목록, 호출 위치·window 100ms, 계정 갱신은 resize, EBUSY 1차 제외, debugfs 카운터, 성능은 KVM QEMU + perf config, PR·리뷰 1명 merge 규칙 |
 
 상세 설계: Claude Docs "Adaptive Pipe Sizing — 결정 정책 설계 v2"
 
 ## C안 통합 검증과 상태
 
-현재 브랜치는 `docs/readme`와 `feat/signal` stub을 의존성으로 포함한다. 신호 수집 실험 구현(`feat/signal-impl`)과 실제 정책은 포함하지 않는다. 공용 상태·hook은 보존하며, 실제 read/write hook 경로는 selftest 오실레이터로 검증한다. production의 정책은 no-op stub이다.
+C안 제약과 공용 테스트는 README/stub 계약을 기준으로 통합한다. 신호 수집 실험 구현(`feat/signal-impl`)과 실제 정책은 포함하지 않는다. 공용 상태·hook은 보존하며, 실제 read/write hook 경로는 selftest 오실레이터로 검증한다. production의 정책은 no-op stub이다.
 
-변경·검증·팀 검토 항목: `Documentation/pipe-adaptive-c-integration.md`.
+현재 계약·리뷰 후속 조치: `tools/adapt/handoff/4-constraint.md`.
+이전 실행 보고서는 `tools/adapt/archive/`에 보존한다.

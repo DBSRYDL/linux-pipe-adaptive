@@ -627,6 +627,7 @@ int main(int argc, char **argv)
 		test_reliability();
 	}
 	test_shared_interface();
+	test_counter_classification();
 	test_tick_integration();
 	test_tick_budgets();
 	test_permissions();

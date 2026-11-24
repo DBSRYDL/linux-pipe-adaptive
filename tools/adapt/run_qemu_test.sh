@@ -6,19 +6,27 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 MODE=production
 BUILD=1
 BUILD_ONLY=0
-CONFIG=$ROOT/tools/adapt/config-test
+PROFILE=merge
+CONFIG=
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --selftest) MODE=selftest ;;
+        --perf) PROFILE=perf ;;
         --no-build) BUILD=0 ;;
         --build-only) BUILD_ONLY=1 ;;
         --config) shift; CONFIG=$1 ;;
         *) echo "usage: $0 [--selftest] [--no-build]" \
-                "[--build-only] [--config path]"; exit 2 ;;
+                "[--build-only] [--perf] [--config path]"; exit 2 ;;
     esac
     shift
 done
-B=${ADAPT_BUILD:-$ROOT/.adapt-build/common-$MODE}
+if [ -z "$CONFIG" ]; then
+    CONFIG=$ROOT/tools/adapt/config-test
+    [ "$PROFILE" = perf ] && CONFIG=$ROOT/tools/adapt/config-perf
+fi
+BUILD_NAME=common-$MODE
+[ "$PROFILE" = perf ] && BUILD_NAME=perf-$MODE
+B=${ADAPT_BUILD:-$ROOT/.adapt-build/$BUILD_NAME}
 mkdir -p "$B" "$ROOT/tools/adapt/logs"
 B=$(cd "$B" && pwd)
 CONFIG=$(realpath "$CONFIG")
@@ -35,23 +43,22 @@ if [ "$BUILD" = 1 ]; then
             ! grep -qx "CONFIG_$name=y" "$B/.config"
         fi
     done
-    grep -qx CONFIG_DEBUG_FS=y "$B/.config"
+    bash "$ROOT/tools/adapt/check_config.sh" "$PROFILE" "$B/.config"
     make -s -C "$ROOT" O="$B" -j"${ADAPT_JOBS:-$(nproc)}" \
         KCFLAGS="$FLAGS" bzImage
     printf '%s\n' "$MODE" > "$B/test-mode"
+    printf '%s\n' "$PROFILE" > "$B/test-profile"
 fi
 test -s "$B/arch/x86/boot/bzImage"
 test "$(cat "$B/test-mode")" = "$MODE"
+test "$(cat "$B/test-profile")" = "$PROFILE"
+bash "$ROOT/tools/adapt/check_config.sh" "$PROFILE" "$B/.config"
 if [ "$BUILD_ONLY" = 1 ]; then
     echo "RESULT: PASS (build only; $MODE; $CONFIG)"
     exit 0
 fi
-# Merge verification always uses the debug configuration, never config-perf.
-for name in PROVE_LOCKING KASAN DEBUG_ATOMIC_SLEEP DEBUG_FS; do
-    grep -qx "CONFIG_$name=y" "$B/.config" || {
-        echo "RESULT: FAIL (merge test requires CONFIG_$name=y)"; exit 1;
-    }
-done
+# --perf is an explicit separate smoke profile, never the debug merge gate.
+echo "PROFILE: $PROFILE ($MODE)"
 IR=$(mktemp -d "$B/initramfs.XXXXXX")
 mkdir -p "$IR/bin" "$IR/dev" "$IR/proc" "$IR/sys"
 cp "${ADAPT_BUSYBOX:-$(command -v busybox)}" "$IR/bin/busybox"
@@ -69,12 +76,12 @@ if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
 fi
 SELFTEST=0
 [ "$MODE" = selftest ] && SELFTEST=1
-LOG=$ROOT/tools/adapt/logs/qemu-$MODE-$(date -u +%Y%m%dT%H%M%SZ)-$$.log
+LOG=$ROOT/tools/adapt/logs/qemu-$PROFILE-$MODE-$(date -u +%Y%m%dT%H%M%SZ)-$$.log
 set +e
 timeout "${ADAPT_TIMEOUT:-300}" qemu-system-x86_64 "${ACCEL[@]}" \
     -kernel "$B/arch/x86/boot/bzImage" -initrd "$B/initramfs.cpio.gz" \
     -append "console=ttyS0 panic=-1 oops=panic adapt.selftest=$SELFTEST" \
-    -m 1G -smp 4 -no-reboot -display none -monitor none -serial stdio \
+    -m 1G -smp 4,sockets=4,cores=1,threads=1 -no-reboot -display none -monitor none -serial stdio \
     > "$LOG" 2>&1
 STATUS=$?
 set -e
@@ -84,4 +91,7 @@ test "$STATUS" = 0 || { echo "RESULT: FAIL (QEMU exit $STATUS; $LOG)"; exit 1; }
 ARGS=()
 [ "$MODE" = selftest ] && ARGS=(--selftest)
 python3 "$ROOT/tools/adapt/validate_qemu_log.py" "$LOG" "${ARGS[@]}"
+if [ "$PROFILE" = perf ]; then
+    echo 'PERF_SMOKE_RESULT: PASS (not a merge gate or performance measurement)'
+fi
 echo "Log: $LOG"

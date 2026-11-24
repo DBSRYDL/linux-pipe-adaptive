@@ -30,6 +30,9 @@ for option in PROVE_LOCKING KASAN DEBUG_ATOMIC_SLEEP DEBUG_LOCK_ALLOC LOCKDEP \
     DEBUG_PREEMPT; do
     "$ROOT/scripts/config" --file "$B/perf/.config" --disable "$option"
 done
+for option in HYPERVISOR_GUEST PARAVIRT KVM_GUEST; do
+    "$ROOT/scripts/config" --file "$B/perf/.config" --enable "$option"
+done
 make -s -C "$ROOT" O="$B/perf" olddefconfig
 cp "$B/perf/.config" "$ROOT/tools/adapt/config-perf"
 echo 'Generated tools/adapt/config-test and config-perf'

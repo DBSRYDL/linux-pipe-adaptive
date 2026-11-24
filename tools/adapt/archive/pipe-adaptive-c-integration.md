@@ -1,3 +1,5 @@
+> Historical snapshot (2026-11-22/23). Current contract and review fixes: `tools/adapt/handoff/4-constraint.md`.
+
 # C안 인터페이스 통합 및 검증
 
 작업 브랜치: `feat/pipe-constraints`. C안 커널 검증: 2026-11-22 (KST).

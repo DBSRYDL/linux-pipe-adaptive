@@ -59,12 +59,12 @@ tick은 decide → allowed → resize를 호출하며 최적화 실패로 I/O �
 
 `/sys/kernel/debug/pipe_adapt/`:
 
-- grow_count/shrink_count: 성공한 크기 변경. 공통 callback에서 수동·raw도 포함.
+- grow_count/shrink_count: 자동 경로에서 성공한 크기 변경만. 수동·raw 제외.
 - denied_count = denied_range + denied_budget.
-- denied_range: 형식·범위상 불가능한 요청. off/user_set/동일 크기는 제외.
+- denied_range: 형식·범위상 불가능한 요청. off/user_set/동일 크기·방향 경계 유지는 제외.
 - denied_budget: 사전 거절 또는 최종 예약 거절을 각각 1회 기록.
   사전 거절은 뒤 단계로 진행하지 않아 동일 거절의 중복 집계가 없다.
-- ebusy_count/enomem_count: 자동 실행의 기계 계층 오류.
+- ebusy_count: 점유로 막힌 자동 shrink(사전 판단 포함). enomem_count: 자동 실행의 할당 오류.
 - decide_count: window가 지나 실제 결정 함수를 호출한 횟수.
 
 ## 공용 검증
@@ -82,7 +82,7 @@ bash tools/adapt/run_qemu_test.sh --selftest
 - 수동 128 KiB opt-out의 크기·카운터 보존, 일반 UID pipe 3개의 오실레이터
   soft/hard 예산·denied_budget·반복 I/O payload 보존을 포함한다.
 - 결과 누락·중복·게스트 비정상 종료·커널 경고·sysctl 중복은 실패.
-- 상세 실행·로그·남은 팀 검토: `Documentation/pipe-adaptive-c-integration.md`.
+- 상세 실행·로그·남은 팀 검토: `tools/adapt/archive/pipe-adaptive-c-integration.md`.
 
 ## 남은 협의
 
@@ -91,3 +91,27 @@ bash tools/adapt/run_qemu_test.sh --selftest
 - [3]: 공통 회계와 note_resize callback 유지, 예약 용량·비용 관측 확장.
 - [5]: baseline·성능 실험. init-slots는 아직 제안이며 구현하지 않음.
 - 팀: C안·root 예산 의미·private opcode 최종 리뷰. main은 승인 PR로만 병합.
+
+
+## 2026-11-24 PR #7 review follow-up (#8, #9)
+
+- `grow_count` / `shrink_count` count successful automatic capacity changes only.
+  Raw resize and F_SETPIPE_SZ still invoke the occupancy correction hook, but
+  never increment these automatic counters. Partial shrink is a success.
+- A directional min/max boundary is a keep (no denied counter). Occupancy that
+  prevents shrink increments `ebusy_count`; malformed/infeasible ranges increment
+  `denied_range`. `allowed()` remains advisory; actual capacity is authoritative.
+- [4] adds cheap enabled/user_set/window tick gates before the global config
+  snapshot, with full locked-snapshot revalidation. [1] owns the later static-key
+  wrappers and enabled sysctl transition under the sysctl mutex, outside the
+  config spinlock. Total/peak slot accounting must stay active while disabled.
+- Preserve zero `t_last_decide` initialization: PR #12 uses it for first-window
+  snapshot establishment. Do not apply the older initialize-to-jiffies proposal.
+- Experimental policy range: min=16/max=256. Current default min=2 stays temporary
+  until baseline results decide the final default; shrinking a current capacity
+  below a newly raised minimum does not reverse into a grow.
+- `bash tools/adapt/run_qemu_test.sh --perf --selftest` enables debug-free guest
+  smoke runs for [3]. This is separate from both required debug merge runs and
+  provides no hardware/KVM performance claim. Production has no index-99 policy.
+
+Latest full verification: [2026-11-24 results](../results/2026-11-24/README.md).
