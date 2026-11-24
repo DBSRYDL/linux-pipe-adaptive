@@ -47,7 +47,9 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] `last_full`, `last_active` 갱신 (jiffies)
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
 - [ ] **off일 때 비용 0 (#1 결정 완료, 구현은 #9)** — static key와 inline wrapper는 구현됨. `pa_collect_when_off`를 `false`로 바꿔 key가 `fs.pipe-adaptive`를 따르게 한다. key 전환은 [4]의 `pipe_adapt_sysctl()`에 넣는다 (§4-1, #9).
-- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). #4 합의에 따라 `user_set` 컬럼 추가(v2), `fs.pipe-adaptive-debug`를 0/1/2로 확장 (§4-2).
+- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결은 #2 합의 완료(PR #7 merge 후 연결). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug == 1`일 때 dump만 한다 (§4-2).
+- [ ] **G3·G4 시간 신호 `empty_ns`, `below_half_ns` (#3 제안, 11/25(수) 18:00까지 이견 없으면 확정)** — `ktime_get_ns()`를 상태 전환 시에만 읽음. 측정 지점은 read/write 끝과 `wait_begin()`, resize 시 `note_resize()`에서 구간을 끊음. [2]용 helper `pipe_adapt_time_signals()`(누적값 + 현재 상태). dump v+1
+- `t_last_decide`·`last_active`는 `pipe_adapt_init()`에서 초기화하지 않는다. PR #12가 `t_last_decide == 0`을 "새 pipe의 첫 window" 표시로 쓴다 (PR #12 리뷰).
 - [ ] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
 
 ---
@@ -113,17 +115,18 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | `full_waits` / `full_wait_ns` | 회 / ns | writer 대기 | 누적 |
 | `empty_waits` / `empty_wait_ns` | 회 / ns | reader 대기 | 누적 |
 | `eagain` | 회 | nonblock writer 압력 | 누적 |
-| `occ_max` | slot | 이번 window 최대 점유 (write 끝·full 대기 시작·EAGAIN 시점의 `nrbufs`) | **구간** (예외: [2]가 window를 실제로 판단해 `t_last_decide`가 바뀐 뒤 `tick()`이 0으로 리셋, resize 시 새 크기로 clamp) |
+| `occ_max` | slot | 이번 window 최대 점유 (write 끝·full 대기 시작·EAGAIN 시점의 `nrbufs`) | **구간** (예외: `tick()`이 window를 판단할 때마다 0으로 리셋, resize 시 새 크기로 clamp) |
 | experimental 12개 (#3) | | `nb_partial`, `empty_eagain`, `write_calls`, `read_calls`, `full_rewaits`, `occ_sum`, `occ_samples`, `merges`, `max_waiting_writers`, `resizes`, `occ_max_life`, `t_created` | 단위·기록 위치·누적/구간은 `include/linux/pipe_adapt.h` kerneldoc |
 | `last_full` | jiffies | 마지막 full 대기 진입 | 시각 |
 | `last_active` | jiffies | 마지막 read/write | 시각 |
 
 **계약**
 - 누적 필드는 절대 리셋하지 않는다. 구간 값은 [2]가 `snap`과의 차이로 계산한다.
-- `occ_max`만 예외로, 누적 최대값은 판단에 쓸모가 없어서 window마다 리셋한다. 리셋은 `tick()`이 decide 직후, **[2]가 실제로 window를 판단한 경우(`t_last_decide`가 바뀐 경우)에만** 한다. window가 안 지나 decide가 현재 크기를 그냥 반환한 tick에서는 리셋하지 않는다.
+- `occ_max`만 예외로, 누적 최대값은 판단에 쓸모가 없어서 window마다 리셋한다. window 경과 확인과 리셋은 `tick()`이 한다 (PR #7·#12). window가 안 지났으면 tick은 decide를 부르지 않고 리셋도 하지 않는다.
+- `t_last_decide`와 `snap`은 [2] 소유다. [1]은 초기화를 포함해 건드리지 않는다 (`t_last_decide == 0`은 [2]의 "첫 window" 표시).
 - 필드를 **추가**하는 건 자유. 의미를 바꾸거나 삭제하려면 [2]와 합의.
 - [2]가 기존 신호로 계산할 수 없는 조건을 원하면 → 이벤트 1개 + hook 1줄 추가는 [1]이 한다.
-- 필드를 추가하면 `snap`도 같이 커진다. pipe 객체는 현재 `kmalloc-512`에 104 B 여유가 있으므로(x86_64 비디버그 기준, #3) 추가 필드 합계 약 52 B까지는 메모리 비용 0.
+- `snap`은 PR #12에서 `struct pipe_adapt_snap`(delta가 필요한 누적 핵심 필드 7개)으로 분리됐다 (#3). `st`에 필드를 추가해도 delta가 필요한 필드가 아니면 `snap`은 커지지 않는다. G3·G4 시간 신호 2개는 [2]가 `snap`에 추가한다.
 
 ### 4-1. `fs.pipe-adaptive=0`일 때 동작 (#1 결정, 구현 #9)
 
@@ -142,7 +145,7 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 ### 4-2. debug 출력 형식 (#4 합의)
 
-`fs.pipe-adaptive-debug` (0/1/2, 기본 0)는 [1]이 등록한다. [4]의 `pipe_adapt_sysctl()`을 거치지 않고 `pipe_adapt_sysctls[]`에 별도 항목(`proc_dointvec_minmax`, 범위 0–2)으로 넣는다.
+`fs.pipe-adaptive-debug` (0/1/2, 기본 0)는 PR #12([2])가 공용 테이블과 `struct pipe_adapt_config.debug`로 등록했다 (값 검증 ≤ 2 포함). #4에서는 [1]이 별도 항목으로 등록하기로 했으나, 중복을 피하려고 PR #12 구현을 그대로 쓴다 (PR #12 리뷰). [1]은 `config.debug == 1`일 때만 dump한다.
 
 | | debug=1 (해제 시 dump) | debug=2 (window 판단 trace) |
 |---|---|---|
@@ -224,7 +227,7 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 ## 8. 다른 담당과 합의할 것
 
-- [2]: 리셋되는 `occ_max` 외에 구간 필드가 더 필요한지 → #3에서 G3·G4 시간 신호 정의 대기
+- [2]: G3·G4 시간 신호 → #3에 [1] 제안 (`empty_ns`, `below_half_ns`, PR #12 `struct pa_delta`와 같은 이름). idle window 동안의 시간은 [2]가 `empty_now`/`below_half_now`로 판단해 delta에서 뺀다 (`elapsed_ms`가 활성 구간만이므로)
 - [3]: `total_slots`는 [3] 소유, [3] 코드에서 생성·resize·해제 때 off에서도 갱신 (#1, #2). [1]의 `pipe_adapt_init()`/`pipe_adapt_release()`/`pipe_adapt_note_resize()` 안에서는 하지 않는다 (#5 결정 6)
 - [4]: `pipe_adapt_sysctl()`에서 static key 전환 (#9)
 - [5]: debug 덤프 출력 형식 → #4 합의 완료 (§4-2). bpftrace 호출 단위 trace는 [5]가 [2]의 시뮬레이터 입력용으로 따로 제공
