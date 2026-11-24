@@ -1,0 +1,308 @@
+[    0.000000] Linux version 5.4.214+ (kdj@BOOK-IPPJVRCAIT) (gcc version 9.5.0 (Ubuntu 9.5.0-6ubuntu2.1)) #1 SMP Tue Nov 24 15:27:55 KST 2026
+[    0.000000] Command line: console=ttyS0 panic=-1 oops=panic adapt.selftest=1
+[    0.000000] x86/fpu: x87 FPU will use FXSAVE
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff] usable
+[    0.000000] BIOS-e820: [mem 0x000000000009fc00-0x000000000009ffff] reserved
+[    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff] reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000003ffdefff] usable
+[    0.000000] BIOS-e820: [mem 0x000000003ffdf000-0x000000003fffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x00000000fffc0000-0x00000000ffffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] SMBIOS 3.0.0 present.
+[    0.000000] DMI: QEMU Ubuntu 24.04 PC v2 (i440FX + PIIX, arch_caps fix, 1996), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
+[    0.000000] tsc: Fast TSC calibration using PIT
+[    0.000000] tsc: Detected 3306.343 MHz processor
+[    0.020132] last_pfn = 0x3ffdf max_arch_pfn = 0x400000000
+[    0.021433] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT
+[    0.029888] found SMP MP-table at [mem 0x000f5440-0x000f544f]
+[    0.031173] check: Scanning 1 areas for low memory corruption
+[    0.038357] RAMDISK: [mem 0x3fe08000-0x3ffcffff]
+[    0.039328] No NUMA configuration found
+[    0.039383] Faking a node at [mem 0x0000000000000000-0x000000003ffdefff]
+[    0.040140] NODE_DATA(0) allocated [mem 0x3ffdb000-0x3ffdefff]
+[    0.042410] Zone ranges:
+[    0.042494]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.042563]   DMA32    [mem 0x0000000001000000-0x000000003ffdefff]
+[    0.042600]   Normal   empty
+[    0.042637] Movable zone start for each node
+[    0.042684] Early memory node ranges
+[    0.042735]   node   0: [mem 0x0000000000001000-0x000000000009efff]
+[    0.042876]   node   0: [mem 0x0000000000100000-0x000000003ffdefff]
+[    0.043868] Zeroed struct page in unavailable ranges: 131 pages
+[    0.044072] Initmem setup node 0 [mem 0x0000000000001000-0x000000003ffdefff]
+[    0.219788] kasan: KernelAddressSanitizer initialized
+[    0.220011] Intel MultiProcessor Specification v1.4
+[    0.220173] MPTABLE: OEM ID: BOCHSCPU
+[    0.220219] MPTABLE: Product ID: 0.1
+[    0.220257] MPTABLE: APIC at: 0xFEE00000
+[    0.221805] Processor #0 (Bootup-CPU)
+[    0.222014] Processor #1
+[    0.222095] Processor #2
+[    0.222126] Processor #3
+[    0.222731] IOAPIC[0]: apic_id 0, version 32, address 0xfec00000, GSI 0-23
+[    0.222941] Processors: 4
+[    0.223226] smpboot: Allowing 4 CPUs, 0 hotplug CPUs
+[    0.224278] PM: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.224351] PM: Registered nosave memory: [mem 0x0009f000-0x0009ffff]
+[    0.224398] PM: Registered nosave memory: [mem 0x000a0000-0x000effff]
+[    0.224428] PM: Registered nosave memory: [mem 0x000f0000-0x000fffff]
+[    0.224572] [mem 0x40000000-0xfffbffff] available for PCI devices
+[    0.224884] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.807180] setup_percpu: NR_CPUS:64 nr_cpumask_bits:64 nr_cpu_ids:4 nr_node_ids:1
+[    0.811494] percpu: Embedded 67 pages/cpu s245400 r0 d29032 u524288
+[    0.815182] Built 1 zonelists, mobility grouping on.  Total pages: 257896
+[    0.815256] Policy zone: DMA32
+[    0.815614] Kernel command line: console=ttyS0 panic=-1 oops=panic adapt.selftest=1
+[    0.819841] Dentry cache hash table entries: 131072 (order: 8, 1048576 bytes, linear)
+[    0.820068] Inode-cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.821867] mem auto-init: stack:off, heap alloc:off, heap free:off
+[    0.877707] Memory: 845320K/1048052K available (10244K kernel code, 2260K rwdata, 2356K rodata, 1128K init, 20788K bss, 202732K reserved, 0K cma-reserved)
+[    0.887946] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.902838] Running RCU self tests
+[    0.903001] rcu: Hierarchical RCU implementation.
+[    0.903037] rcu: 	RCU event tracing is enabled.
+[    0.903071] rcu: 	RCU lockdep checking is enabled.
+[    0.903116] rcu: 	RCU restricting CPUs from NR_CPUS=64 to nr_cpu_ids=4.
+[    0.903286] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.903341] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.910215] NR_IRQS: 4352, nr_irqs: 72, preallocated irqs: 16
+[    0.925526] Console: colour VGA+ 80x25
+[    0.933717] printk: console [ttyS0] enabled
+[    0.933838] Lock dependency validator: Copyright (c) 2006 Red Hat, Inc., Ingo Molnar
+[    0.934063] ... MAX_LOCKDEP_SUBCLASSES:  8
+[    0.934154] ... MAX_LOCK_DEPTH:          48
+[    0.934234] ... MAX_LOCKDEP_KEYS:        8192
+[    0.934313] ... CLASSHASH_SIZE:          4096
+[    0.934391] ... MAX_LOCKDEP_ENTRIES:     32768
+[    0.934501] ... MAX_LOCKDEP_CHAINS:      65536
+[    0.934582] ... CHAINHASH_SIZE:          32768
+[    0.934661]  memory used by lock dependency info: 6237 kB
+[    0.934746]  memory used for stack traces: 4224 kB
+[    0.934825]  per task-struct memory footprint: 1920 bytes
+[    0.942980] APIC: Switch to symmetric I/O mode setup
+[    0.954872] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.960855] tsc: Marking TSC unstable due to TSCs unsynchronized
+[    0.961643] Calibrating delay loop (skipped), value calculated using timer frequency.. 6612.68 BogoMIPS (lpj=3306343)
+[    0.961956] pid_max: default: 32768 minimum: 301
+[    0.965766] Mount-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[    0.965919] Mountpoint-cache hash table entries: 2048 (order: 2, 16384 bytes, linear)
+[    1.010155] process: using AMD E400 aware idle routine
+[    1.010553] Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+[    1.010706] Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+[    1.011412] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    1.011745] Spectre V2 : Mitigation: Retpolines
+[    1.011912] Spectre V2 : Spectre v2 / SpectreRSB mitigation: Filling RSB on context switch
+[    1.021884] Freeing SMP alternatives memory: 16K
+[    1.247853] smpboot: CPU0: AMD QEMU Virtual CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
+[    1.269428] Performance Events: PMU not available due to virtualization, using software events only.
+[    1.274522] rcu: Hierarchical SRCU implementation.
+[    1.292565] smp: Bringing up secondary CPUs ...
+[    1.310491] x86: Booting SMP configuration:
+[    1.311298] .... node  #0, CPUs:      #1 #2 #3
+[    0.028996] calibrate_delay_direct() dropping max bogoMips estimate 1 = 7771939
+[    1.553468] smp: Brought up 1 node, 4 CPUs
+[    1.553640] smpboot: Max logical packages: 4
+[    1.553790] smpboot: Total of 4 processors activated (26548.17 BogoMIPS)
+[    1.588404] devtmpfs: initialized
+[    1.645238] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    1.645789] futex hash table entries: 1024 (order: 5, 131072 bytes, linear)
+[    1.658587] PM: RTC time: 06:37:15, date: 2026-11-24
+[    1.681304] cpuidle: using governor menu
+[    1.699914] mtrr: your CPUs had inconsistent fixed MTRR settings
+[    1.700189] mtrr: your CPUs had inconsistent variable MTRR settings
+[    1.700309] mtrr: your CPUs had inconsistent MTRRdefType settings
+[    1.700402] mtrr: probably your BIOS does not setup all CPUs.
+[    1.700488] mtrr: corrected configuration.
+[    1.809929] HugeTLB registered 2.00 MiB page size, pre-allocated 0 pages
+[    1.822433] cryptomgr_test (37) used greatest stack depth: 30904 bytes left
+[    1.822353] cryptomgr_test (35) used greatest stack depth: 30200 bytes left
+[    1.906351] pps_core: LinuxPPS API ver. 1 registered
+[    1.906504] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.907734] EDAC MC: Ver: 3.0.0
+[    1.923945] clocksource: Switched to clocksource refined-jiffies
+[    2.522723] VFS: Disk quotas dquot_6.6.0
+[    2.523648] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    2.775067] thermal_sys: Registered thermal governor 'step_wise'
+[    2.775220] thermal_sys: Registered thermal governor 'user_space'
+[    2.796084] Unpacking initramfs...
+[    3.228725] Freeing initrd memory: 1824K
+[    3.234391] platform rtc_cmos: registered platform RTC device (no PNP device found)
+[    3.275796] check: Scanning for low memory corruption every 60 seconds
+[    3.320987] Initialise system trusted keyrings
+[    3.326655] workingset: timestamp_bits=56 max_order=18 bucket_order=0
+[    3.705493] Key type asymmetric registered
+[    3.706279] Asymmetric key parser 'x509' registered
+[    3.708105] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 252)
+[    3.708545] io scheduler mq-deadline registered
+[    3.708969] io scheduler kyber registered
+[    3.716004] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+\xff[    4.009928] serial8250: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[    4.039510] Non-volatile memory driver v1.3
+[    4.373069] loop: module loaded
+[    4.387005] serio: i8042 KBD port at 0x60,0x64 irq 1
+[    4.387759] serio: i8042 AUX port at 0x60,0x64 irq 12
+[    4.414437] rtc_cmos rtc_cmos: registered as rtc0
+[    4.416047] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input0
+[    4.420901] rtc_cmos rtc_cmos: alarms up to one day, 114 bytes nvram
+[    4.424387] hidraw: raw HID events driver (C) Jiri Kosina
+[    4.442036] IPI shorthand broadcast: enabled
+[    4.449153] Loading compiled-in X.509 certificates
+[    4.461682] PM:   Magic number: 2:52:621
+[    4.466534] Unstable clock detected, switching default tracing clock to "global"
+[    4.466534] If you want to keep using the local clock, then add:
+[    4.466534]   "trace_clock=local"
+[    4.466534] on the kernel command line
+[    4.629314] Freeing unused kernel image memory: 1128K
+[    4.630382] Write protecting the kernel read-only data: 16384k
+[    4.644434] Freeing unused kernel image memory: 2032K
+[    4.652292] Freeing unused kernel image memory: 1740K
+[    4.652642] Run /init as init process
+[    4.790960] busybox (66) used greatest stack depth: 28672 bytes left
+[    4.882319] busybox (68) used greatest stack depth: 28440 bytes left
+[    4.921384] busybox (69) used greatest stack depth: 27808 bytes left
+[    5.089116] input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input2
+ADAPT_TEST PASS off/pipeline-256m
+ADAPT_TEST PASS off/fcntl-sizes
+ADAPT_TEST PASS off/unprivileged-cap
+ADAPT_TEST PASS off/nonblock-full
+ADAPT_TEST PASS off/four-writers-four-readers
+ADAPT_TEST PASS on/pipeline-256m
+ADAPT_TEST PASS on/fcntl-sizes
+ADAPT_TEST PASS on/unprivileged-cap
+ADAPT_TEST PASS on/nonblock-full
+ADAPT_TEST PASS on/four-writers-four-readers
+# adaptive constraint tests
+ok 1 - disable adaptive controls
+ok 2 - enable adaptive controls
+ok 3 - set valid capacity bounds
+ok 4 - reject enabled=2 without changing settings
+ok 5 - reject negative enabled value
+ok 6 - reject zero minimum
+ok 7 - team interface accepts a one-slot minimum
+ok 8 - reject non-power-of-two minimum
+ok 9 - reject minimum above maximum
+ok 10 - reject zero maximum
+ok 11 - reject maximum below minimum
+ok 12 - reject non-power-of-two maximum
+ok 13 - reject excessive slot count
+ok 14 - reject integer overflow
+ok 15 - reject malformed integer
+ok 16 - allow equal minimum and maximum
+ok 17 - restore test minimum
+ok 18 - test observation ioctl available
+ok 19 - new pipe is eligible when enabled
+ok 20 - F_GETPIPE_SZ does not opt out
+ok 21 - off disables eligibility without setting user flag
+ok 22 - on restores eligibility of an unmodified pipe
+ok 23 - successful same-size F_SETPIPE_SZ opts out
+ok 24 - off/on preserves user opt-out
+ok 25 - successful manual grow opts out
+ok 26 - manual setting opts out while disabled
+ok 27 - enabling preserves setting made while disabled
+ok 28 - dup shares successful shrink opt-out
+ok 29 - fork shares user opt-out with parent
+ok 30 - failed invalid request leaves new pipe eligible
+ok 31 - failed occupied shrink leaves new pipe eligible
+ok 32 - mark pipe after failed requests
+ok 33 - failed request preserves existing opt-out
+ok 34 - creator accounting can be observed
+ok 35 - off defers actual resize and preserves accounting
+ok 36 - enable automatic requests with 64-slot maximum
+ok 37 - invalid requests preserve capacity and accounting
+ok 38 - ioctl argument cannot truncate into a valid request
+ok 39 - automatic grow clamps to maximum and charges once
+ok 40 - same-capacity automatic request does not charge twice
+ok 41 - lowered maximum never turns grow into shrink
+ok 42 - unchanged policy target does not enforce bounds retroactively
+ok 43 - shrink can reach a lowered maximum without getting stuck
+ok 44 - empty shrink clamps to minimum and releases exact budget
+ok 45 - raised minimum never turns shrink into grow
+ok 46 - grow can reach a raised minimum without getting stuck
+ok 47 - pipe-max-size constrains automatic root grow
+ok 48 - infeasible configured interval defers both directions
+ok 49 - restore system cap and minimum
+ok 50 - actual automatic path preserves manually selected capacity
+ok 51 - automatic grow preserves wrapped ring data and accounting
+ok 52 - occupied shrink rounds 19 live slots up to 32
+ok 53 - failed raw shrink neither frees budget nor changes capacity
+ok 54 - drained automatic shrink preserves all data and accounting
+ok 55 - prepare soft-only UID budget
+ok 56 - soft limit: equality, denial rollback, shrink and final close
+ok 57 - prepare hard-only UID budget
+ok 58 - hard limit: equality, denial rollback, shrink and final close
+ok 59 - zero soft and hard limits disable both UID caps
+ok 60 - automatic grow works with both UID limits disabled
+ok 61 - root automatic grow obeys budget and rolls back reservation
+ok 62 - over-budget root can still shrink automatically
+ok 63 - manual root grow retains the existing capability exemption
+ok 64 - remove soft limit before creator-identity test
+ok 65 - changed caller UID still charges the original pipe creator
+ok 66 - restore original UID budget controls
+ok 67 - prepare reliability test controls
+ok 68 - injected grow ENOMEM preserves data, capacity and budget
+ok 69 - allocation fault is consumed once and retry can grow
+ok 70 - injected shrink ENOMEM preserves live data and budget
+ok 71 - successful shrink releases credits after an allocation failure
+ok 72 - manual allocation failure rolls back without opting out
+ok 73 - raw shrink allocation failure does not release credits
+ok 74 - fault control rejects unsupported bits
+ok 75 - set concurrent grow budget
+ok 76 - paused grow reserves credits before competing allocation
+ok 77 - failed paused grow returns credits for a competing retry
+ok 78 - 24 automatic soft-budget races approve exactly one grow
+ok 79 - 24 manual/automatic races share one budget transaction
+ok 80 - set concurrent hard budget
+ok 81 - 24 automatic hard-budget races approve exactly one grow
+ok 82 - set failed-shrink race budget
+ok 83 - failed automatic shrink never lends speculative credits
+ok 84 - failed manual shrink never lends speculative credits
+ok 85 - failed raw shrink never lends speculative credits
+ok 86 - remove caps for lifecycle tests
+ok 87 - 24 same-pipe races preserve the final manual selection
+ok 88 - automatic grow wakes a writer on a full undrained pipe
+ok 89 - 64 fork/dup/fault/close cycles preserve data and accounting
+# automatic stress: 12000 records, 195 attempts, 195 changes
+ok 90 - automatic resize preserves every concurrent record exactly once
+ok 91 - concurrent controls and automatic data path preserve state
+ok 92 - restore reliability test budget controls
+ok 93 - only team slots names are registered, with no legacy aliases
+ok 94 - shared window and candidate controls have stub defaults
+ok 95 - reject maximum above current pipe-max-size
+ok 96 - window bounds reject invalid values without changing state
+ok 97 - prepare advisory clamp test
+ok 98 - allowed previews the clamped target without charging or resizing
+ok 99 - resize rechecks budget after an advisory success
+ok 100 - advisory budget denial counts once without changing accounting
+ok 101 - execution applies the same clamp as the advisory function
+ok 102 - range rejection is observable through shared debugfs
+ok 103 - restore shared maximum after advisory checks
+ok 104 - prepare counter classification
+ok 105 - raw resize does not count as an automatic resize
+ok 106 - manual grow and shrink leave automatic counters unchanged
+ok 107 - successful automatic grow is counted exactly once
+ok 108 - already at maximum is keep, not a range denial
+ok 109 - successful automatic shrink is counted exactly once
+ok 110 - already at minimum is keep, not a range denial
+ok 111 - below-minimum shrink stays put without a range denial
+ok 112 - occupied shrink defer counts busy instead of range denial
+ok 113 - advisory occupied shrink counts busy once
+ok 114 - partial shrink counts once and preserves every payload byte
+ok 115 - restore maximum after counter classification
+ok 116 - enable selftest oscillator through the shared sysctl table
+ok 117 - real read/write ticks execute allowed then checked grow/shrink
+ok 118 - same global off switch disables the I/O tick execution
+ok 119 - 128 KiB user opt-out keeps size and resize counters unchanged
+ok 120 - restore shared policy controls after I/O hook verification
+ok 121 - prepare multi-pipe oscillator soft-budget scenario
+ok 122 - UID soft cap: oscillator preserves sum, payload and denial count
+ok 123 - switch multi-pipe oscillator to hard-budget scenario
+ok 124 - UID hard cap: oscillator preserves sum, payload and denial count
+ok 125 - restore controls after multi-pipe oscillator scenarios
+ok 126 - unprivileged: controls protected, EPERM preserves eligibility
+# 126 tests, 0 failed
+CONSTRAINT_TEST_RESULT: PASS
+ADAPT_TEST_RESULT: PASS
+[   21.564317] reboot: Restarting system
+[   21.565174] reboot: machine restart

@@ -41,7 +41,7 @@ both final verdicts must be present, and kernel/duplicate-sysctl warnings fail.
 Timeouts fail. Test the parser's rejection cases with:
 
 ```sh
-python3 tools/adapt/tests/test_validate_qemu_log.py
+python3 -m unittest discover -s tools/adapt/tests -p "test_*.py"
 ```
 
 ## Configuration and logs
@@ -49,7 +49,8 @@ python3 tools/adapt/tests/test_validate_qemu_log.py
 config-test and config-perf are full configs from x86_64_defconfig, with devices
 unused by this initramfs-only guest disabled. Test enables PROVE_LOCKING, KASAN,
 DEBUG_ATOMIC_SLEEP and DEBUG_FS. Perf disables the first three and dependent
-lock-debug checks while retaining DEBUG_FS. Regenerate on Linux with:
+lock-debug checks while retaining DEBUG_FS, and enables HYPERVISOR_GUEST,
+PARAVIRT and KVM_GUEST. Regenerate on Linux with:
 
 ```sh
 bash tools/adapt/generate_configs.sh
@@ -61,19 +62,29 @@ bash tools/adapt/generate_configs.sh
 | ADAPT_JOBS | Build parallelism, default nproc |
 | ADAPT_TIMEOUT | Guest timeout seconds, default 300 |
 | ADAPT_BUSYBOX | Static BusyBox executable |
-| `--no-build` | Reuse output; mode must match |
-| `--config path --build-only` | Alternate-config build; not a merge test |
+| `--no-build` | Reuse output; mode and profile stamps must match |
+| `--perf` | Explicit non-merge perf smoke; defaults to config-perf |
+| `--config path --build-only` | Alternate-config build; profile requirements still apply |
 
-QEMU uses 1 GiB RAM and four vCPUs, with KVM only when /dev/kvm is usable. Logs
+QEMU uses 1 GiB RAM and four single-core sockets. Explicit sockets are needed
+for the ACPI-disabled guest to discover all CPUs through its MP table; the log
+validator rejects a guest that did not bring up four CPUs. KVM is used only when /dev/kvm is usable. Logs
 are under tools/adapt/logs/ and ADAPT_BUILD/qemu.log. Build/log outputs are ignored.
 
 ```sh
-ADAPT_BUILD=.adapt-build/perf bash tools/adapt/run_qemu_test.sh \
-    --config tools/adapt/config-perf --build-only
+bash tools/adapt/run_qemu_test.sh --perf --selftest
 ```
+
+The perf profile uses a separate `.adapt-build/perf-{mode}` directory and emits
+`PERF_SMOKE_RESULT`, never a debug merge-gate verdict. The actual output config is
+checked on builds and `--no-build`: merge requires sanitizer/lock checks; perf
+rejects those checks and requires the guest options. Both profiles run the same
+off/on correctness and constraint tests. The selftest profile measures no costs
+itself: [3] can use its private controls for isolated resize-cost experiments.
 
 Merge tests require debug checks enabled. Perf builds are for controlled KVM or
 hardware experiments; a build/smoke success is not a performance result.
 run_constraint_day1.sh remains a legacy fast tinyconfig runner, not the shared
 merge gate. Historical reports retain earlier interface names and measurements.
-Current contract: README.md and Documentation/pipe-adaptive-c-integration.md.
+Current contract: README.md and tools/adapt/handoff/4-constraint.md.
+Historical reports and serial logs are kept under tools/adapt/archive/.

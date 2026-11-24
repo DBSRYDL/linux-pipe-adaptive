@@ -1,3 +1,5 @@
+> Historical snapshot (2026-11-22/23). Current contract and review fixes: `tools/adapt/handoff/4-constraint.md`.
+
 # Align adaptive constraints with the shared C interface
 
 The constraint branch used separate state, sysctl names and apply entrypoints,

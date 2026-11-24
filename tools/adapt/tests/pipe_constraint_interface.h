@@ -79,6 +79,77 @@ static void test_shared_interface(void)
 	close(p[1]);
 }
 
+static void test_counter_classification(void)
+{
+	int p[2], grows, shrinks, denied, busy, ok;
+	uint64_t written = 0, consumed = 0;
+
+	if (!observe)
+		return;
+	check(write_number(0, 1) == 0 && write_number(1, 2) == 0 &&
+	      write_number(2, 64) == 0, "prepare counter classification");
+	if (!new_pipe(p))
+		return;
+	grows = counter("grow_count");
+	shrinks = counter("shrink_count");
+	check(grows >= 0 && shrinks >= 0 &&
+	      resize_request(p[0], RAW_IOCTL, 32) == 0 &&
+	      resize_request(p[0], RAW_IOCTL, 16) == 0 &&
+	      counter("grow_count") == grows &&
+	      counter("shrink_count") == shrinks,
+	      "raw resize does not count as an automatic resize");
+	check(manual_request(p[0], 32) == 0 &&
+	      manual_request(p[0], 16) == 0 &&
+	      counter("grow_count") == grows &&
+	      counter("shrink_count") == shrinks,
+	      "manual grow and shrink leave automatic counters unchanged");
+	close(p[0]);
+	close(p[1]);
+	if (!new_pipe(p))
+		return;
+	check(resize_request(p[0], APPLY_IOCTL, 64) == 0 &&
+	      counter("grow_count") == grows + 1,
+	      "successful automatic grow is counted exactly once");
+	denied = counter("denied_range");
+	check(denied >= 0 && resize_request(p[0], APPLY_IOCTL, 128) == 0 &&
+	      ioctl(p[0], ALLOWED_IOCTL, 128) == 0 &&
+	      capacity(p[0]) == 64 && counter("denied_range") == denied,
+	      "already at maximum is keep, not a range denial");
+	check(resize_request(p[0], APPLY_IOCTL, 1) == 0 &&
+	      capacity(p[0]) == 2 && counter("shrink_count") == shrinks + 1,
+	      "successful automatic shrink is counted exactly once");
+	check(resize_request(p[0], APPLY_IOCTL, 1) == 0 &&
+	      ioctl(p[0], ALLOWED_IOCTL, 1) == 0 &&
+	      counter("denied_range") == denied,
+	      "already at minimum is keep, not a range denial");
+	check(write_number(1, 16) == 0 &&
+	      resize_request(p[0], APPLY_IOCTL, 1) == 0 &&
+	      capacity(p[0]) == 2 && counter("denied_range") == denied &&
+	      write_number(1, 2) == 0,
+	      "below-minimum shrink stays put without a range denial");
+	busy = counter("ebusy_count");
+	ok = resize_request(p[0], RAW_IOCTL, 16) == 0 &&
+		patterned_pages(p[1], 9, &written, 1);
+	check(ok && busy >= 0 &&
+	      resize_request(p[0], APPLY_IOCTL, 4) == 0 &&
+	      capacity(p[0]) == 16 && counter("ebusy_count") == busy + 1 &&
+	      counter("denied_range") == denied,
+	      "occupied shrink defer counts busy instead of range denial");
+	check(ioctl(p[0], ALLOWED_IOCTL, 4) == 0 &&
+	      counter("ebusy_count") == busy + 2 &&
+	      counter("denied_range") == denied,
+	      "advisory occupied shrink counts busy once");
+	check(resize_request(p[0], RAW_IOCTL, 64) == 0 &&
+	      resize_request(p[0], APPLY_IOCTL, 4) == 0 &&
+	      capacity(p[0]) == 16 && counter("shrink_count") == shrinks + 2 &&
+	      patterned_pages(p[0], 9, &consumed, 0) && written == consumed,
+	      "partial shrink counts once and preserves every payload byte");
+	check(write_number(2, 256) == 0,
+	      "restore maximum after counter classification");
+	close(p[0]);
+	close(p[1]);
+}
+
 static void test_tick_integration(void)
 {
 	int p[2], i, ok, grew = 0, shrank = 0, old;

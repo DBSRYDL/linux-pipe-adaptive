@@ -1,3 +1,5 @@
+> Historical snapshot (2026-11-22/23). Current contract and review fixes: `tools/adapt/handoff/4-constraint.md`.
+
 # 김대준 작업 공유 — C안 제약 처리와 공용 QEMU 테스트
 
 - 작업 브랜치: `feat/pipe-constraints`
@@ -63,8 +65,8 @@
 | config-perf / CONFIG_SYSCTL=n | 11월 22일 빌드 통과; 이후 커널 소스 변경 없음 |
 
 전체 게스트 로그:
-[selftest](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/Documentation/pipe-adaptive-results/selftest.log),
-[일반 커널](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/Documentation/pipe-adaptive-results/production.log).
+[selftest](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/tools/adapt/archive/pipe-adaptive-results/selftest.log),
+[일반 커널](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/tools/adapt/archive/pipe-adaptive-results/production.log).
 저장본은 LF 줄바꿈·줄 끝 공백을 정리하고 비UTF-8 serial 바이트를 escape로
 표시했습니다. 같은 validator로 확인할 수 있습니다.
 
@@ -73,14 +75,14 @@ bash tools/adapt/run_qemu_test.sh
 bash tools/adapt/run_qemu_test.sh --selftest
 python3 tools/adapt/tests/test_validate_qemu_log.py
 python3 tools/adapt/validate_qemu_log.py \
-    Documentation/pipe-adaptive-results/selftest.log --selftest
+    tools/adapt/archive/pipe-adaptive-results/selftest.log --selftest
 python3 tools/adapt/validate_qemu_log.py \
-    Documentation/pipe-adaptive-results/production.log
+    tools/adapt/archive/pipe-adaptive-results/production.log
 ```
 
 빌드는 Linux 전체 checkout에서 실행해야 합니다. 의존성과 옵션은
 [공용 실행 안내](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/tools/adapt/README.md),
-상세 계약은 [C안 통합 보고서](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/Documentation/pipe-adaptive-c-integration.md)를 참고해주세요.
+상세 계약은 [C안 통합 보고서](https://github.com/DBSRYDL/linux-pipe-adaptive/blob/feat/pipe-constraints/tools/adapt/archive/pipe-adaptive-c-integration.md)를 참고해주세요.
 
 ## 팀원에게 확인 부탁할 부분
 

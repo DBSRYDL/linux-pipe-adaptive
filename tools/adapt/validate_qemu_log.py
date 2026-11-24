@@ -12,6 +12,8 @@ def validate(text, selftest):
            r'sysctl duplicate entry|possible circular locking')
     if re.search(bad, text) or re.search(r'^(?:not ok |ADAPT_TEST FAIL)', text, re.M):
         raise ValueError('test failure or kernel warning')
+    if not re.search(r'smp: Brought up .*\b4 CPUs\b', text):
+        raise ValueError('guest did not bring up four CPUs')
     names = ['pipeline-256m', 'fcntl-sizes', 'unprivileged-cap',
              'nonblock-full', 'four-writers-four-readers']
     expected = {f'{mode}/{name}' for mode in ['off', 'on'] for name in names}

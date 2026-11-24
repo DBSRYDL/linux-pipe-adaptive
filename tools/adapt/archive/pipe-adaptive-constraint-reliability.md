@@ -1,3 +1,5 @@
+> Historical snapshot (2026-11-22/23). Current contract and review fixes: `tools/adapt/handoff/4-constraint.md`.
+
 # Constraint reliability and team handoff
 
 > Historical pre-C interface report. Current team names, sysctls and reproduction are in `pipe-adaptive-c-integration.md`; the recorded earlier validation remains historical evidence.

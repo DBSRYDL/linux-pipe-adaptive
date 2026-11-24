@@ -1,6 +1,6 @@
 # Handoff 3 — resize 실행
 
-> **C안 통합 변경 (현재 브랜치)**: `pipe_adapt_allowed(p, original_target)`는 clamp 후의 목표로 사전 판단한다. `pipe_adapt_resize_locked(p, original_target)`가 범위 재계산 및 원자적 예산 최종 검사를 수행한다. [4]는 pipe/UID 계정을 바꾸지 않으며 [3]만 예약·복구·축소 성공 후 차감한다. 부분 shrink는 1차에 포함한다. 아래 예전의 race 허용/EBUSY-only 설명은 이 계약으로 대체한다. 상세: `Documentation/pipe-adaptive-c-integration.md`.
+> **C안 통합 계약**: `pipe_adapt_allowed(p, original_target)`는 clamp 후의 목표로 사전 판단한다. `pipe_adapt_resize_locked(p, original_target)`가 범위 재계산 및 원자적 예산 최종 검사를 수행한다. [4]는 pipe/UID 계정을 바꾸지 않으며 [3]만 예약·복구·축소 성공 후 차감한다. 부분 shrink는 1차에 포함한다. 아래 예전의 race 허용/EBUSY-only 설명은 이 계약으로 대체한다. 상세: `tools/adapt/archive/pipe-adaptive-c-integration.md`.
 
 | 항목 | 내용 |
 |---|---|
@@ -22,7 +22,7 @@
 1. [ ] `feat/resize`를 stub이 들어간 `main` 위로 rebase
 2. [ ] **`pipe_set_size()`(L1069) 분리**
    - 안쪽 함수 `pipe_resize_ring(pipe, nr_slots)`: **EBUSY 검사 + `kcalloc` + 링 복사 + 교체만** (L1110–1145 부분). 계정 처리와 권한 검사는 하지 않는다.
-   - `pipe_set_size()`: vanilla와 똑같이 `round_pipe_size` → 권한·limit 검사 → `account_pipe_buffers` → `pipe_resize_ring()` → 실패하면 계정을 되돌림. **F_SETPIPE_SZ의 동작은 한 글자도 바뀌면 안 된다.**
+   - `pipe_set_size()`: vanilla와 똑같이 `round_pipe_size` → 권한·limit 검사 → `account_pipe_buffers` → `pipe_resize_ring()` → 실패하면 계정을 되돌림. **권한·반환값·실패 시 복구는 보존한다.** C안 예외: shrink는 vanilla의 선차감·실패 복구 대신 ring 변경 성공 후 차감한다. 같은 UID의 동시 grow가 아직 성공하지 않은 shrink 예산을 빌리지 못하게 하는 보수적인 차이다. 성공한 수동 설정의 user_set opt-out도 의도된 변경이다.
    - `pipe_resize_ring()`은 `pipe_adapt.c`에서 부를 수 있게 노출한다 (`pipe_fs_i.h`에 선언)
 3. [ ] **`pipe_adapt_resize_locked()` 구현** (`fs/pipe_adapt.c`)
    ```

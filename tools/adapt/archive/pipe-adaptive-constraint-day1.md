@@ -1,3 +1,5 @@
+> Historical snapshot (2026-11-22/23). Current contract and review fixes: `tools/adapt/handoff/4-constraint.md`.
+
 # Adaptive pipe constraints: day-one implementation and handoff
 
 Historical report for commit `926ad2207`. The subsequent day-two implementation

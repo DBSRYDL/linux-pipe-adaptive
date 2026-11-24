@@ -77,10 +77,25 @@ static bool pa_eligible_locked(struct pipe_inode_info *pipe)
 	return config.enabled && !pipe->adapt.user_set;
 }
 
+enum pa_defer_reason {
+	PA_DEFER_KEEP,
+	PA_DEFER_RANGE,
+	PA_DEFER_BUSY,
+};
+
+static void pa_count_defer(enum pa_defer_reason reason)
+{
+	if (reason == PA_DEFER_RANGE)
+		pa_deny(&pa_denied_range);
+	else if (reason == PA_DEFER_BUSY)
+		atomic64_inc(&pa_ebusy_count);
+}
+
 /**
  * pa_constrain_locked - bound an automatic request without reserving budget
  * @pipe: pipe whose mutex is held by the caller
  * @requested_slots: requested nonzero power-of-two capacity in slots
+ * @reason: classification when no capacity change is possible
  *
  * Returns the current capacity to defer an ineligible, invalid or infeasible
  * request. Never reverses the requested direction or discards occupied slots.
@@ -88,7 +103,8 @@ static bool pa_eligible_locked(struct pipe_inode_info *pipe)
  * reserves the creator's budget before committing the resize.
  */
 static unsigned int pa_constrain_locked(struct pipe_inode_info *pipe,
-				 unsigned int requested_slots)
+				 unsigned int requested_slots,
+				 enum pa_defer_reason *reason)
 {
 	struct pipe_adapt_config config;
 	unsigned int current_slots = pipe->buffers;
@@ -96,10 +112,13 @@ static unsigned int pa_constrain_locked(struct pipe_inode_info *pipe,
 
 	lockdep_assert_held(&pipe->mutex);
 	pipe_adapt_get_config(&config);
+	*reason = PA_DEFER_KEEP;
 	if (!config.enabled || pipe->adapt.user_set ||
-	    !requested_slots || !is_power_of_2(requested_slots) ||
-	    requested_slots > PIPE_ADAPT_MAX_SLOTS ||
 	    requested_slots == current_slots)
+		return current_slots;
+	*reason = PA_DEFER_RANGE;
+	if (!requested_slots || !is_power_of_2(requested_slots) ||
+	    requested_slots > PIPE_ADAPT_MAX_SLOTS)
 		return current_slots;
 
 	upper = READ_ONCE(pipe_max_size) >> PAGE_SHIFT;
@@ -111,9 +130,23 @@ static unsigned int pa_constrain_locked(struct pipe_inode_info *pipe,
 		return current_slots;
 
 	lower = config.min_slots;
-	if (requested_slots < current_slots)
-		lower = max_t(unsigned int, lower,
-			      roundup_pow_of_two(max(pipe->nrbufs, 1U)));
+	/* A policy asking beyond an already reached boundary is a keep. */
+	if ((requested_slots > current_slots && current_slots >= upper) ||
+	    (requested_slots < current_slots && current_slots <= lower)) {
+		*reason = PA_DEFER_KEEP;
+		return current_slots;
+	}
+	if (requested_slots < current_slots) {
+		unsigned int occupied;
+
+		occupied = roundup_pow_of_two(max(pipe->nrbufs, 1U));
+
+		if (occupied >= current_slots || occupied > upper) {
+			*reason = PA_DEFER_BUSY;
+			return current_slots;
+		}
+		lower = max(lower, occupied);
+	}
 	if (lower > upper)
 		return current_slots;
 	target = clamp(requested_slots, lower, upper);
@@ -151,14 +184,15 @@ static bool pa_budget_available(struct pipe_inode_info *pipe,
  */
 bool pipe_adapt_allowed(struct pipe_inode_info *pipe, unsigned int requested)
 {
+	enum pa_defer_reason reason;
 	unsigned int target;
 
 	lockdep_assert_held(&pipe->mutex);
 	if (!pa_eligible_locked(pipe) || requested == pipe->buffers)
 		return false;
-	target = pa_constrain_locked(pipe, requested);
+	target = pa_constrain_locked(pipe, requested, &reason);
 	if (target == pipe->buffers) {
-		pa_deny(&pa_denied_range);
+		pa_count_defer(reason);
 		return false;
 	}
 	if (!pa_budget_available(pipe, target)) {
@@ -181,7 +215,8 @@ bool pipe_adapt_allowed(struct pipe_inode_info *pipe, unsigned int requested)
 int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
 			     unsigned int requested)
 {
-	unsigned int target;
+	enum pa_defer_reason reason;
+	unsigned int target, old_slots = pipe->buffers;
 	int ret;
 
 	lockdep_assert_held(&pipe->mutex);
@@ -192,13 +227,17 @@ int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
 	}
 	if (!pa_eligible_locked(pipe) || requested == pipe->buffers)
 		return 0;
-	target = pa_constrain_locked(pipe, requested);
+	target = pa_constrain_locked(pipe, requested, &reason);
 	if (target == pipe->buffers) {
-		pa_deny(&pa_denied_range);
+		pa_count_defer(reason);
 		return 0;
 	}
 	ret = pipe_resize_auto_locked(pipe, target);
-	if (ret == -EPERM)
+	if (!ret && pipe->buffers > old_slots)
+		atomic64_inc(&pa_grow_count);
+	else if (!ret && pipe->buffers < old_slots)
+		atomic64_inc(&pa_shrink_count);
+	else if (ret == -EPERM)
 		pa_deny(&pa_denied_budget);
 	else if (ret == -EBUSY)
 		atomic64_inc(&pa_ebusy_count);
@@ -368,10 +407,6 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 {
 	/* Preserve the signal owner's resize notification entrypoint. */
 	p->adapt.st.occ_max = min(p->adapt.st.occ_max, new_slots);
-	if (new_slots > old_slots)
-		atomic64_inc(&pa_grow_count);
-	else if (new_slots < old_slots)
-		atomic64_inc(&pa_shrink_count);
 }
 
 /* Policy remains a no-op stub except for the selftest-only oscillator. */
@@ -393,9 +428,16 @@ unsigned int pipe_adapt_decide(struct pipe_inode_info *p,
 void pipe_adapt_tick(struct pipe_inode_info *p)
 {
 	struct pipe_adapt_config config;
-	unsigned int target;
+	unsigned int target, window;
 
 	lockdep_assert_held(&p->mutex);
+	/* Cheap gates, followed by full locked-snapshot revalidation. */
+	if (!READ_ONCE(pipe_adapt_config.enabled) || p->adapt.user_set)
+		return;
+	window = READ_ONCE(pipe_adapt_config.window_ms);
+	if (!time_after_eq(jiffies, p->adapt.t_last_decide +
+			   msecs_to_jiffies(window)))
+		return;
 	pipe_adapt_get_config(&config);
 	if (!config.enabled || p->adapt.user_set ||
 	    !time_after_eq(jiffies, p->adapt.t_last_decide +
