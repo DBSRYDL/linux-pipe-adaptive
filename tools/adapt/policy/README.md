@@ -32,6 +32,8 @@ tools/adapt/policy/pipesim --csv > policy-sim.csv
 - grow는 ×2, 절반 shrink는 ÷2. grow와 shrink가 동시에 참이면 grow.
 - 크기가 바뀐 다음 window는 판단하지 않는다(최소 1 window 유지). 부분 shrink도 크기 변화로 보고 S1·S2 카운터를 리셋한다(#8).
 - I/O 없이 지나간 window(`idle_windows`)는 선택한 shrink 조건이 한 번에 반영한다. shrink 인덱스 0이면 줄이지 않는다(#8).
+- 판단 시점에 가득 찬 pipe에서 막혀 있는 writer가 있으면(`writers_waiting`) 그 구간은 idle이 아니다. 긴 활성 window 하나로 보고, S2는 full로 센다.
+- `occ_max`는 window 시작 점유와 write 끝 표본의 최댓값이다. tick이 판단 뒤 0이 아니라 현재 `nrbufs`로 리셋하므로, read만 있던 window에서도 남은 점유가 잡힌다.
 - min/max clamp는 [4]가 한다. 정책은 원하는 크기(2의 거듭제곱, 1 이상)만 낸다.
 
 **G3·G4 주의**: "비어 있던 시간"(`empty_ns`)과 "cap/2 미만 시간"(`below_half_ns`)은 아직 [1]이 수집하지 않아 커널에서는 0이다. 그래서 지금 커널에서 G3·G4는 grow하지 않는다(#3에서 요청 예정). 시뮬레이터는 두 값을 계산하며, `--kernel-signals`로 지금 커널과 같은 조건을 볼 수 있다.
@@ -43,7 +45,7 @@ tick이 window를 판단할 때마다 `trace_printk()`로 1줄을 쓴다. `/sys/
 ```
 pipe_adapt_win: v,pipe_id,t_ms,elapsed_ms,cur_slots,nrbufs,target,new_slots,result,
   bytes_in,bytes_out,full_wait_ns,empty_wait_ns,empty_ns,below_half_ns,
-  full_waits,empty_waits,eagain,occ_max,idle_windows
+  full_waits,empty_waits,eagain,occ_max,idle_windows,writers_waiting
 ```
 
 | 컬럼 | 의미 |

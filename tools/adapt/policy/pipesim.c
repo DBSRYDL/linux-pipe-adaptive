@@ -164,10 +164,7 @@ static void tick(struct sim *s)
 		return;
 	memset(&d, 0, sizeof(d));
 	elapsed = s->now - s->t_last;
-	if (elapsed >= 2ULL * window_ns)
-		d.idle_windows = (u32)(elapsed / window_ns - 1);
-	d.elapsed_ms = (u32)((elapsed - (u64)d.idle_windows * window_ns) / MS);
-	d.window_ms = WINDOW_MS;
+	pa_delta_set_time(&d, (u32)(elapsed / MS), WINDOW_MS, s->w_blocked);
 	occ_account(s);
 	d.bytes_in = s->bytes_in - s->snap.bytes_in;
 	d.bytes_out = s->bytes_out - s->snap.bytes_out;
@@ -201,7 +198,7 @@ static void tick(struct sim *s)
 			d.empty_waits, d.idle_windows, s->ps.s3_max[0],
 			s->ps.s3_max[1], s->ps.s3_max[2], s->ps.s3_max[3],
 			s->ps.s3_max[4], s->ps.s3_filled, next);
-	s->occ_max = 0;		/* tick resets occ_max after decide (#5) */
+	s->occ_max = s->occ;	/* next window starts at this occupancy */
 	if (next == s->cap)
 		return;
 	cap_account(s);
