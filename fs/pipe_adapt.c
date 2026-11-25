@@ -492,7 +492,8 @@ static void pa_snap_take(struct pipe_adapt_snap *snap,
  * elapsed since the last decision, the extra windows had no I/O at all: they
  * are passed as idle_windows and replayed by the selected shrink condition
  * (lazy idle shrink, #8). last_active is not used for this because [1] has
- * already updated it for the current I/O when the tick runs.
+ * already updated it for the current I/O when the tick runs. A gap with a
+ * writer blocked on a full pipe is not idle (pa_delta_set_time()).
  */
 static unsigned int pa_decide(struct pipe_inode_info *p,
 			      struct pipe_adapt_state *s,
@@ -503,7 +504,6 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 	const struct pipe_adapt_snap *snap = &s->snap;
 	unsigned long now = jiffies;
 	u32 window = max(config->window_ms, 1U);
-	u32 elapsed;
 	struct pa_params pp;
 
 	memset(d, 0, sizeof(*d));
@@ -529,10 +529,8 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 		return p->buffers;
 	}
 
-	elapsed = jiffies_to_msecs(now - s->t_last_decide);
-	if (elapsed >= 2 * window)
-		d->idle_windows = elapsed / window - 1;
-	d->elapsed_ms = elapsed - d->idle_windows * window;
+	pa_delta_set_time(d, jiffies_to_msecs(now - s->t_last_decide), window,
+			  p->waiting_writers);
 	d->bytes_in = st->bytes_in - snap->bytes_in;
 	d->bytes_out = st->bytes_out - snap->bytes_out;
 	d->full_wait_ns = st->full_wait_ns - snap->full_wait_ns;
@@ -583,13 +581,13 @@ static void pa_trace_window(struct pipe_inode_info *p,
 			    unsigned int target, bool allowed)
 {
 	trace_printk(
-		"pipe_adapt_win: %u,%p,%llu,%u,%u,%u,%u,%u,%s,%llu,%llu,%llu,%llu,%llu,%llu,%u,%u,%u,%u,%u\n",
+		"pipe_adapt_win: %u,%p,%llu,%u,%u,%u,%u,%u,%s,%llu,%llu,%llu,%llu,%llu,%llu,%u,%u,%u,%u,%u,%u\n",
 		PA_WIN_VERSION, p, div_u64(ktime_get_ns(), NSEC_PER_MSEC),
 		d->elapsed_ms, cur, d->occ_now, target, p->buffers,
 		pa_result(cur, target, p->buffers, allowed),
 		d->bytes_in, d->bytes_out, d->full_wait_ns, d->empty_wait_ns,
 		d->empty_ns, d->below_half_ns, d->full_waits, d->empty_waits,
-		d->eagain, d->occ_max, d->idle_windows);
+		d->eagain, d->occ_max, d->idle_windows, d->writers_waiting);
 }
 
 void pipe_adapt_tick(struct pipe_inode_info *p)
@@ -614,7 +612,12 @@ void pipe_adapt_tick(struct pipe_inode_info *p)
 		return;
 	cur = p->buffers;
 	target = pa_decide(p, &p->adapt, &config, &d);
-	p->adapt.st.occ_max = 0;
+	/*
+	 * The next window starts at the current occupancy. Reads only lower
+	 * it, so with the write-end samples this is the window maximum even
+	 * when the window has no write at all.
+	 */
+	p->adapt.st.occ_max = p->nrbufs;
 	atomic64_inc(&pa_decide_count);
 	if (target != cur) {
 		allowed = pipe_adapt_allowed(p, target);

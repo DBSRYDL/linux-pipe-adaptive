@@ -524,6 +524,61 @@ static void test_s3_idle_matches_loop(void)
 }
 
 
+/*
+ * A gap with a writer blocked on a full pipe is not idle: the pipe was full
+ * the whole time. Without a waiting writer the same gap is idle windows.
+ */
+static void test_blocked_writer_is_not_idle(void)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = win(64);
+
+	pa_delta_set_time(&d, 3000, 100, 0);
+	CHECK(d.idle_windows == 29 && d.elapsed_ms == 100,
+	      "idle gap: idle=%u elapsed=%u", d.idle_windows, d.elapsed_ms);
+	pa_delta_set_time(&d, 3000, 100, 1);
+	CHECK(d.idle_windows == 0 && d.elapsed_ms == 3000 &&
+	      d.writers_waiting == 1,
+	      "blocked gap: idle=%u elapsed=%u", d.idle_windows, d.elapsed_ms);
+	pa_delta_set_time(&d, 199, 100, 0);
+	CHECK(d.idle_windows == 0 && d.elapsed_ms == 199, "under 2 windows");
+	pa_delta_set_time(&d, 200, 100, 0);
+	CHECK(d.idle_windows == 1 && d.elapsed_ms == 100, "exactly 2 windows");
+	pa_delta_set_time(&d, 5, 0, 0);
+	CHECK(d.window_ms == 1 && d.idle_windows == 4, "window 0 is 1 ms");
+
+	/* S1: 3 s with a blocked writer and a full pipe must not shrink ... */
+	d = win(64);
+	d.occ_now = 0;		/* the reader drained it in one big read */
+	pa_delta_set_time(&d, 3000, 100, 1);
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S1, &pp) == 64 && ps.s1_low == 0,
+	      "S1 blocked gap keeps 64, low=%u", ps.s1_low);
+	/* ... while the same gap without a writer shrinks (29 + 1 windows) */
+	memset(&ps, 0, sizeof(ps));
+	d.occ_max = 0;
+	pa_delta_set_time(&d, 3000, 100, 0);
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S1, &pp) == 8, "S1 idle gap: 64>>3");
+
+	/* S2: a waiting writer counts as full even before its wait ends */
+	memset(&ps, 0, sizeof(ps));
+	d = win(64);
+	pa_delta_set_time(&d, 3000, 100, 1);
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S2, &pp) == 64 && ps.s2_quiet == 0,
+	      "S2 blocked gap keeps 64, quiet=%u", ps.s2_quiet);
+	memset(&ps, 0, sizeof(ps));
+	pa_delta_set_time(&d, 3000, 100, 0);
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S2, &pp) == 8, "S2 idle gap: 64>>3");
+
+	/* S3: the blocked window records the full occupancy */
+	memset(&ps, 0, sizeof(ps));
+	d = win(64);
+	d.occ_now = 0;
+	pa_delta_set_time(&d, 6000, 100, 1);
+	CHECK(decide(&ps, &d, 0, PA_SHRINK_S3, &pp) == 64, "S3 blocked gap");
+}
+
+
 int main(void)
 {
 	test_g1();
@@ -545,6 +600,7 @@ int main(void)
 	test_large_idle();
 	test_replay_matches_division();
 	test_s3_idle_matches_loop();
+	test_blocked_writer_is_not_idle();
 	printf("%s: %d checks, %d failures\n",
 	       failures ? "FAIL" : "PASS", checks, failures);
 	return failures ? 1 : 0;

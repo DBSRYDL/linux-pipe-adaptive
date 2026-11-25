@@ -81,7 +81,7 @@ pipe_write / pipe_read
 | full 대기 횟수·시간 | `full_waits`, `full_wait_ns` | `pipe_write`의 `pipe_wait()` 전후 |
 | empty 대기 횟수·시간 | `empty_waits`, `empty_wait_ns` | `pipe_read`의 `pipe_wait()` 전후 |
 | EAGAIN 횟수 | `eagain` | `pipe_write`의 `O_NONBLOCK` 반환 경로 (압력만 기록) |
-| 최대 점유 슬롯 | `occ_max` | write 후 `nrbufs` 비교 |
+| 최대 점유 슬롯 | `occ_max` | write 후 `nrbufs` 비교. tick이 판단 뒤 현재 `nrbufs`로 리셋 (window 시작 점유 포함) |
 | 마지막 full 시각 | `last_full` | full 대기 진입 시 (jiffies) |
 | 마지막 활동 시각 | `last_active` | read/write 끝 (jiffies) — idle 판정용 |
 
@@ -161,7 +161,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | 항목 | 1차 처리 |
 |---|---|
 | 점유 중 pipe shrink | **부분 shrink 포함.** target을 점유 슬롯 이상인 2의 거듭제곱으로 올린 뒤 범위 안이면 축소. 불가능하면 유지. raw resize의 `-EBUSY` 동작은 유지 |
-| I/O가 멈춘 pipe shrink | **타이머 없음 (lazy).** 다음 I/O의 tick에서 I/O 없이 지나간 window 수(`idle_windows`)만큼 **선택한 shrink 조건이** 한 번에 판단. shrink 인덱스 0이면 줄이지 않음 (#8) |
+| I/O가 멈춘 pipe shrink | **타이머 없음 (lazy).** 다음 I/O의 tick에서 I/O 없이 지나간 window 수(`idle_windows`)만큼 **선택한 shrink 조건이** 한 번에 판단. shrink 인덱스 0이면 줄이지 않음 (#8). 가득 찬 pipe에서 writer가 막혀 있던 구간은 idle로 세지 않음 |
 | `O_NONBLOCK` EAGAIN | 압력만 기록, 그 자리에서 grow하지 않음 |
 | `F_GETPIPE_SZ` | 실제 현재 cap 반환 |
 | `F_SETPIPE_SZ`를 쓴 pipe | adaptive 대상에서 제외 (`user_set`) |

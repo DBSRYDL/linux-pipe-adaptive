@@ -69,6 +69,7 @@ struct pa_delta {
 	u32 window_ms;
 	u32 cur_slots;		/* p->buffers at decision time */
 	u32 occ_now;		/* p->nrbufs at decision time */
+	u32 writers_waiting;	/* writers blocked on a full pipe right now */
 };
 
 /* [2] owns. Embedded in struct pipe_adapt_state; zeroed at pipe creation. */
@@ -178,6 +179,28 @@ static inline u32 pa_shift_down(u32 slots, u32 k)
 static inline bool pa_ratio_ge(u64 ns, u32 permille, u32 elapsed_ms)
 {
 	return elapsed_ms && ns >= (u64)permille * elapsed_ms * 1000ULL;
+}
+
+/**
+ * pa_delta_set_time - split the time since the last decision
+ * @elapsed_ms: time since the last decision
+ * @window_ms: configured window
+ * @writers_waiting: writers blocked on a full pipe at decision time
+ *
+ * A tick runs at the end of every read/write, so whole windows beyond the
+ * first had no completed I/O. They count as idle, unless a writer is
+ * blocked: then the gap was a full pipe waiting for its reader, which is
+ * the opposite of an unused pipe, and it stays one long active window.
+ */
+static inline void pa_delta_set_time(struct pa_delta *d, u32 elapsed_ms,
+				     u32 window_ms, u32 writers_waiting)
+{
+	d->window_ms = window_ms ? window_ms : 1;
+	d->writers_waiting = writers_waiting;
+	d->idle_windows = 0;
+	if (!writers_waiting && elapsed_ms / d->window_ms >= 2)
+		d->idle_windows = elapsed_ms / d->window_ms - 1;
+	d->elapsed_ms = elapsed_ms - d->idle_windows * d->window_ms;
 }
 
 static inline u32 pa_s2_period(struct pa_policy_state *ps,
@@ -396,7 +419,8 @@ static inline void pa_shrink_observe(struct pa_policy_state *ps, u32 shrink,
 		break;
 	case PA_SHRINK_S2:
 		pa_s2_period(ps, pp);
-		if (d->full_waits)
+		/* a writer still blocked has not recorded its wait yet */
+		if (d->full_waits || d->writers_waiting)
 			ps->s2_quiet = 0;
 		else
 			ps->s2_quiet = pa_inc(ps->s2_quiet);
