@@ -175,10 +175,42 @@ static inline u32 pa_shift_down(u32 slots, u32 k)
 	return slots ? slots : 1;
 }
 
+/* 64 x 64 -> 128 bit product; plain C so kernel and userspace share it */
+static inline void pa_mul64(u64 a, u64 b, u64 *hi, u64 *lo)
+{
+	u64 al = (u32)a, ah = a >> 32, bl = (u32)b, bh = b >> 32;
+	u64 ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
+	u64 mid = (ll >> 32) + (u32)lh + (u32)hl;
+
+	*lo = (mid << 32) | (u32)ll;
+	*hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
+}
+
+/*
+ * a1 * a2 >= b1 * b2 without overflow. Rates are compared by
+ * cross-multiplying bytes and milliseconds; with a 60 s window and a few
+ * GiB/s the plain u64 product wraps (PR #12 review).
+ */
+static inline bool pa_mul_ge(u64 a1, u64 a2, u64 b1, u64 b2)
+{
+	u64 ahi, alo, bhi, blo;
+
+	pa_mul64(a1, a2, &ahi, &alo);
+	pa_mul64(b1, b2, &bhi, &blo);
+	return ahi != bhi ? ahi > bhi : alo >= blo;
+}
+
+static inline u32 pa_add_sat(u32 a, u32 b)
+{
+	return a + b < a ? 0xffffffffU : a + b;
+}
+
 /* ratio >= permille of the active window, without division */
 static inline bool pa_ratio_ge(u64 ns, u32 permille, u32 elapsed_ms)
 {
-	return elapsed_ms && ns >= (u64)permille * elapsed_ms * 1000ULL;
+	/* ns / (elapsed_ms * 1e6) >= permille / 1000 */
+	return elapsed_ms && pa_mul_ge(ns, 1, (u64)permille * 1000ULL,
+				       elapsed_ms);
 }
 
 /**
@@ -268,7 +300,8 @@ static inline void pa_s3_push_idle(struct pa_policy_state *ps, u32 idle,
 static inline u32 pa_s3_target(const struct pa_policy_state *ps, u32 cur,
 			       u32 occ_now, const struct pa_params *pp)
 {
-	u32 i, peak = occ_now, want;
+	u32 i, peak = occ_now;
+	u64 want;
 
 	/* Needs a full history before it may move (simulation: waits 5 s). */
 	if (ps->s3_filled < PA_S3_BUCKETS)
@@ -276,10 +309,12 @@ static inline u32 pa_s3_target(const struct pa_policy_state *ps, u32 cur,
 	for (i = 0; i < PA_S3_BUCKETS; i++)
 		if (ps->s3_max[i] > peak)
 			peak = ps->s3_max[i];
-	want = (u32)(((u64)peak * pa_param(pp, 3, PA_S3_HEADROOM_PERMILLE) +
-		      999) / 1000);
-	want = pa_roundup_pow2(want ? want : 1);
-	return want < cur ? want : cur;
+	want = ((u64)peak * pa_param(pp, 3, PA_S3_HEADROOM_PERMILLE) + 999) /
+		1000;
+	if (want >= cur)	/* also keeps the u32 cast below exact */
+		return cur;
+	want = pa_roundup_pow2(want ? (u32)want : 1);
+	return want < cur ? (u32)want : cur;
 }
 
 /*
@@ -365,12 +400,15 @@ static inline int pa_grow_eval(struct pa_policy_state *ps, u32 grow,
 			bool ok;
 
 			ps->g5_acc_bytes += d->bytes_out;
-			ps->g5_acc_ms += d->elapsed_ms;
+			ps->g5_acc_ms = pa_add_sat(ps->g5_acc_ms,
+						   d->elapsed_ms);
 			if (++ps->g5_verified < PA_G5_VERIFY_WINDOWS)
 				return 0;
 			/* acc/acc_ms >= base/base_ms * gain/1000 */
-			ok = ps->g5_acc_bytes * ps->g5_base_ms * 1000ULL >=
-				ps->g5_base_bytes * ps->g5_acc_ms * gain;
+			ok = pa_mul_ge(ps->g5_acc_bytes,
+				       (u64)ps->g5_base_ms * 1000ULL,
+				       ps->g5_base_bytes,
+				       (u64)ps->g5_acc_ms * gain);
 			ps->g5_phase = PA_G5_IDLE;
 			if (ok) {
 				ps->g5_backoff = 0;
