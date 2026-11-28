@@ -360,7 +360,7 @@ pipe_read(struct kiocb *iocb, struct iov_iter *to)
 			if (ret)
 				break;
 			if (filp->f_flags & O_NONBLOCK) {
-				/* TODO(#3): reader EAGAIN -> empty_eagain */
+				pipe_adapt_record(pipe, PA_EV_EMPTY_EAGAIN, 0);
 				ret = -EAGAIN;
 				break;
 			}
@@ -449,7 +449,7 @@ pipe_write(struct kiocb *iocb, struct iov_iter *from)
 				ret = -EFAULT;
 				goto out;
 			}
-			/* TODO(#3): count merges here */
+			pipe_adapt_record(pipe, PA_EV_MERGE, 0);
 			do_wakeup = 1;
 			buf->len += ret;
 			if (!iov_iter_count(from))
@@ -809,7 +809,7 @@ void free_pipe_info(struct pipe_inode_info *pipe)
 {
 	int i;
 
-	/* TODO(#2): pipe_adapt_release(pipe) here, before buffers is dropped */
+	pipe_adapt_release(pipe);	/* before buffers is dropped (#2) */
 	(void) account_pipe_buffers(pipe->user, pipe->buffers, 0);
 	free_uid(pipe->user);
 	for (i = 0; i < pipe->buffers; i++) {

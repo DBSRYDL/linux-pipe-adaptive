@@ -65,7 +65,7 @@ pipe_write / pipe_read
 ```
 
 - 모든 hook은 **`pipe->mutex`를 이미 잡은 상태**에서 실행된다. 이 경로에서 pipe 락을 다시 잡지 않는다.
-- `fs.pipe-adaptive=0`(기본값)이면 [2] 이후를 전부 건너뛴다.
+- `fs.pipe-adaptive=0`(기본값)이면 read/write 경로의 모든 hook([1] 수집 포함: `record`, `wait_begin/end`, `tick`)을 static key로 건너뛴다. 단, `total_slots` 계열 카운터는 off에서도 갱신한다 (#1, #9).
 - window 판정: `time_after(jiffies, s->t_last_decide + window)`. 매 I/O마다 정책 전체를 돌리지 않는다.
 
 ---
@@ -181,6 +181,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | `include/linux/pipe_adapt.h` | 신규 헤더 | [1] (stub), 이후 공용 |
 | `include/linux/pipe_adapt_policy.h` | 신규 헤더: 정책 판단 함수(커널·사용자 공간 공용). `fs/pipe_adapt.c`만 `PA_POLICY_IMPL`로 함수를 포함 | [2] |
 | `fs/pipe.c` | `pipe_write`/`pipe_read` 끝·대기 전후 hook, `alloc_pipe_info` init hook | [1] |
+| `fs/pipe.c` | `free_pipe_info()` 맨 앞(`account_pipe_buffers()` 전) `pipe_adapt_release()` 해제 hook (#2) | [1] |
 | `fs/pipe.c` | `pipe_resize_locked()` 및 공통 회계/ring 처리. 내부 `pipe_resize_auto_locked()`가 원자적 UID 예산 최종 검사 | [3], 제약 통합 검토 |
 | `fs/pipe.c` | `pipe_fcntl`(F_SETPIPE_SZ)에서 `user_set` 설정 | [4] |
 | `fs/Makefile` | `obj-y += pipe_adapt.o` | [1] (stub) |
