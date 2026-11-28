@@ -23,10 +23,11 @@
 
 1. [ ] **window 판단과 snapshot 관리**
    - window 확인은 tick이 한다 (PR #7의 fast path). decide는 window가 지났을 때만 불린다.
-   - decide가 delta(`st - snap`)를 계산하고 `snap = st`, `t_last_decide = jiffies`로 갱신한다. `occ_max` 리셋과 `decide_count` 증가는 tick이 한다.
+   - decide가 delta(`st - snap`)를 계산하고 `snap = st`, `t_last_decide = jiffies`로 갱신한다. `occ_max`를 현재 `nrbufs`로 되돌리는 것과 `decide_count` 증가는 tick이 한다.
    - `t_last_decide == 0`은 **첫 window 표시**다. 새 pipe와, adaptive를 off → on 한 뒤 tick이 0으로 되돌린 pipe(#9, PR #13)가 해당한다. 이 window는 측정 시작으로만 쓰고(크기 유지) `snap`을 새로 잡으며 정책 상태를 0으로 만든다.
    - 그래서 `t_last_decide`와 `last_active`를 `pipe_adapt_init()`에서 `jiffies`로 초기화하지 않는다 (PR #12, [1]·[4] 동의. PR #7 리뷰 1번 제안을 대체).
    - idle은 `last_active`가 아니라 **지난 window 수**로 판단한다: `idle_windows = elapsed / window - 1` (2 window 이상 지났을 때). tick은 모든 read/write에서 돌므로 그 사이에는 I/O가 없었다. tick이 돌 때는 [1]이 이번 I/O로 `last_active`를 이미 갱신한 뒤라 쓸 수 없다.
+   - 판단 시점에 가득 찬 pipe에서 막혀 있는 writer가 있으면(`p->waiting_writers > 0`) 그 구간은 idle window로 세지 않고 긴 활성 window 하나로 본다. 대기 횟수는 대기가 끝날 때 기록되므로 S2는 이 window를 full로 센다 (PR #12).
 2. [ ] **delta helper** — 조건 함수들이 공통으로 쓸 구간 값 구조체 (§3)
 3. [ ] **조건 후보 포팅** — 시뮬레이션의 grow 후보 G1–G5, shrink 후보 S1–S3를 `include/linux/pipe_adapt_policy.h`에 구현한다 (§3).
    - 인덱스 0 = "항상 false" (비활성)
@@ -57,7 +58,7 @@
    - resize 비용 측정용 빌드는 `--perf --selftest`로 만든다 (#8). production 빌드에는 99를 노출하지 않으므로 [2]가 따로 납품할 것은 없다.
 7. [ ] 커널 실험 (§5) 후 상위 조건쌍 2–3개를 선정하고 결과를 보고
 8. [ ] **window 판단 trace (`debug=2`)** — `fs.pipe-adaptive-debug=2`이면 tick이 window를 판단할 때마다 `trace_printk()`로 1줄을 출력한다 (#4).
-   - 접두어 `pipe_adapt_win:`, 컬럼 `v, pipe_id, t_ms, elapsed_ms, cur_slots, nrbufs, target, new_slots, result` + `struct pa_delta` 필드 순서
+   - 접두어 `pipe_adapt_win:`, 컬럼 `v, pipe_id, t_ms, elapsed_ms, cur_slots, nrbufs, target, new_slots, result` + `struct pa_delta` 필드 순서. 마지막 컬럼은 `writers_waiting`이다.
    - `t_ms`는 `ktime_get_ns()`(CLOCK_MONOTONIC) 기준
    - `result`는 반환값이 아니라 allowed 결과와 `cur_slots`·`new_slots`·`target` 비교로 정한다: `keep` / `denied` / `deferred` / `grow` / `partial` / `shrink`
    - sysctl(0/1/2)은 PR #12가 공용 테이블에 등록한다. [1]은 `debug == 1`일 때 해제 시점 dump만 한다 ([1]·[4] 동의).
@@ -90,7 +91,7 @@ unsigned int pipe_adapt_decide(struct pipe_inode_info *p, struct pipe_adapt_stat
 | 출처 | 값 | 비고 |
 |---|---|---|
 | [1] `s->st` | 누적 stats (bytes, full/empty 대기 횟수·ns, eagain, last_full, last_active) | 읽기 전용 |
-| [1] `s->st.occ_max` | 이번 window 최대 점유 (write 끝마다 갱신되므로 full이 아닐 때의 최대도 잡힘) | decide 후 tick이 리셋 |
+| [1] `s->st.occ_max` | 이번 window 최대 점유 (write 끝마다 갱신되므로 full이 아닐 때의 최대도 잡힘) | decide 후 tick이 0이 아니라 현재 `nrbufs`로 리셋. window 시작 점유가 들어가므로 read만 있던 window에서도 남은 점유가 잡힌다 |
 | 본인 소유 `s->snap`, `s->t_last_decide`, `s->pol` | 직전 window 시점과 정책 상태. `t_last_decide == 0`은 첫 window 표시이고, off → on 뒤에는 tick이 0으로 되돌린다 (PR #13) | 본인이 갱신 |
 | `p->buffers` | 현재 슬롯 수 | 읽기 전용 |
 | `p->nrbufs` | 현재 점유 슬롯 수 | 읽기 전용 |
@@ -109,6 +110,7 @@ struct pa_delta {                 /* 이번 window 값 (st - snap) */
 	u32 idle_windows;             /* 그 앞에 I/O 없이 지나간 window 수 */
 	u32 window_ms;
 	u32 cur_slots, occ_now;
+	u32 writers_waiting;          /* 판단 시점에 막혀 있는 writer 수 */
 };
 
 /* 한 window의 판단. 반환값은 원하는 크기(slot). */
