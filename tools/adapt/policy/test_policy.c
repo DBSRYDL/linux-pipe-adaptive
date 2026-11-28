@@ -579,6 +579,126 @@ static void test_blocked_writer_is_not_idle(void)
 }
 
 
+/*
+ * PR #12 review [P2]: the G5 throughput comparison cross-multiplies bytes
+ * and milliseconds. With a 60 s window and a few GiB/s the u64 product
+ * wrapped and an unchanged throughput passed as a gain.
+ */
+static unsigned int g5_verify(u64 base_bytes, u64 verify_bytes, u32 ms,
+			      int gain_permille)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = win(64);
+
+	pp.window_ms = ms;
+	pp.p[0] = gain_permille;
+	d.window_ms = ms;
+	d.elapsed_ms = ms;
+	d.full_waits = 1;
+	d.bytes_out = base_bytes;
+	if (decide(&ps, &d, PA_GROW_G5, 0, &pp) != 128)
+		return 0;
+	d.cur_slots = 128;
+	d.occ_max = 128;
+	d.full_waits = 0;
+	d.bytes_out = verify_bytes;
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);		/* hold */
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);		/* verify 1 */
+	return decide(&ps, &d, PA_GROW_G5, 0, &pp);	/* verify 2 */
+}
+
+static void test_g5_large_products(void)
+{
+	static const u64 gib[] = { 1, 128, 140, 1000, 4000000 };
+	unsigned int i;
+
+	for (i = 0; i < 5; i++) {
+		u64 b = gib[i] << 30;
+
+		CHECK(g5_verify(b, b, 60000, 0) == 64,
+		      "%llu GiB/60s, same throughput: revert",
+		      (unsigned long long)gib[i]);
+		CHECK(g5_verify(b, b + b / 100, 60000, 0) == 64,
+		      "%llu GiB/60s, +1%%: revert", (unsigned long long)gib[i]);
+		CHECK(g5_verify(b, b + b / 10, 60000, 0) == 128,
+		      "%llu GiB/60s, +10%%: keep", (unsigned long long)gib[i]);
+	}
+	/* exactly at the default +3% threshold, then one byte short */
+	CHECK(g5_verify(1000ULL << 30, 1030ULL << 30, 60000, 0) == 128,
+	      "+3.0%% is enough");
+	CHECK(g5_verify(1000ULL << 30, (1030ULL << 30) - 1, 60000, 0) == 64,
+	      "one byte under +3%%: revert");
+	/* the largest accepted gain parameter */
+	CHECK(g5_verify(1ULL << 40, 1ULL << 41, 60000, 0x7fffffff) == 64,
+	      "huge gain parameter: x2 is not enough");
+	CHECK(g5_verify(1, 0xffffffffffffULL, 60000, 0x7fffffff) == 128,
+	      "huge gain parameter met");
+}
+
+__extension__ typedef unsigned __int128 pa_u128;
+
+static void test_mul_ge_matches_int128(void)
+{
+	unsigned int i, seed = 23;
+
+	for (i = 0; i < 20000; i++) {
+		u64 v[4];
+		unsigned int j;
+
+		for (j = 0; j < 4; j++) {
+			v[j] = ((u64)rand_r(&seed) << 33) ^
+				((u64)rand_r(&seed) << 11) ^ rand_r(&seed);
+			v[j] >>= rand_r(&seed) % 64;	/* mix magnitudes */
+		}
+		if (i % 5 == 0) {	/* force equal products */
+			v[2] = v[1];
+			v[3] = v[0];
+		}
+		CHECK(pa_mul_ge(v[0], v[1], v[2], v[3]) ==
+		      ((pa_u128)v[0] * v[1] >=
+		       (pa_u128)v[2] * v[3]),
+		      "mul_ge %llu*%llu vs %llu*%llu",
+		      (unsigned long long)v[0], (unsigned long long)v[1],
+		      (unsigned long long)v[2], (unsigned long long)v[3]);
+	}
+	CHECK(pa_mul_ge(~0ULL, ~0ULL, ~0ULL, ~0ULL), "max equal");
+	CHECK(!pa_mul_ge(~0ULL, ~0ULL - 1, ~0ULL, ~0ULL), "max minus one");
+	CHECK(pa_mul_ge(0, 5, 0, 7) && !pa_mul_ge(0, 5, 1, 1), "zero");
+}
+
+static void test_ratio_and_headroom_limits(void)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = win(64);
+	unsigned int i;
+
+	/* 20 permille of 100 ms is 2 ms */
+	CHECK(pa_ratio_ge(2000000, 20, 100) && !pa_ratio_ge(1999999, 20, 100),
+	      "ratio at the threshold");
+	CHECK(!pa_ratio_ge(~0ULL, 20, 0), "no elapsed time");
+	/* largest permille and window: the product no longer wraps */
+	CHECK(!pa_ratio_ge(1ULL << 62, 0x7fffffff, 0xffffffffU),
+	      "ratio with huge permille and elapsed");
+	CHECK(pa_ratio_ge(~0ULL, 1000, 0xffffffffU), "49 days fully waiting");
+	CHECK(pa_add_sat(0xfffffff0U, 0x20) == 0xffffffffU &&
+	      pa_add_sat(1, 2) == 3, "saturating add");
+
+	/* S3 with a huge headroom must not wrap into a small target */
+	pp.window_ms = 1000;
+	pp.p[2] = 5000;
+	pp.p[3] = 0x7fffffff;
+	d.window_ms = 1000;
+	d.elapsed_ms = 1000;
+	d.occ_max = 60;
+	d.occ_now = 60;
+	for (i = 0; i < 8; i++)
+		CHECK(decide(&ps, &d, 0, PA_SHRINK_S3, &pp) == 64,
+		      "S3 huge headroom keeps 64 (window %u)", i);
+}
+
+
 int main(void)
 {
 	test_g1();
@@ -601,6 +721,9 @@ int main(void)
 	test_replay_matches_division();
 	test_s3_idle_matches_loop();
 	test_blocked_writer_is_not_idle();
+	test_g5_large_products();
+	test_mul_ge_matches_int128();
+	test_ratio_and_headroom_limits();
 	printf("%s: %d checks, %d failures\n",
 	       failures ? "FAIL" : "PASS", checks, failures);
 	return failures ? 1 : 0;
