@@ -47,7 +47,7 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] `last_full`, `last_active` 갱신 (jiffies)
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
 - [x] **off일 때 비용 0 (#1, #9)** — `record`, `wait_begin/end`, `tick` 모두 static key inline wrapper. key는 `pipe_adapt_sysctl()`이 `enabled` 변경 시 전환한다 (§4-1). tick 안의 `READ_ONCE` fast path([4], PR #7)는 그대로 둔다.
-- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결 완료 (#2). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug == 1`일 때 dump만 한다 (§4-2).
+- [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결 완료 (#2). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug >= 1`일 때 dump만 한다 (§4-2).
 - [ ] **G3·G4 시간 신호 `empty_ns`, `below_half_ns` (#3 제안, 11/25(수) 18:00까지 이견 없으면 확정)** — `ktime_get_ns()`를 상태 전환 시에만 읽음. 측정 지점은 read/write 끝과 `wait_begin()`, resize 시 `note_resize()`에서 구간을 끊음. [2]용 helper `pipe_adapt_time_signals()`(누적값 + 현재 상태). dump v+1
 - `t_last_decide`·`last_active`는 `pipe_adapt_init()`에서 초기화하지 않는다. PR #12가 `t_last_decide == 0`을 "새 pipe의 첫 window" 표시로 쓴다 (PR #12 리뷰).
 - [x] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
@@ -146,7 +146,7 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 ### 4-2. debug 출력 형식 (#4 합의)
 
-`fs.pipe-adaptive-debug` (0/1/2, 기본 0)는 PR #12([2])가 공용 테이블과 `struct pipe_adapt_config.debug`로 등록했다 (값 검증 ≤ 2 포함). #4에서는 [1]이 별도 항목으로 등록하기로 했으나, 중복을 피하려고 PR #12 구현을 그대로 쓴다 (PR #12 리뷰). [1]은 `config.debug == 1`일 때만 dump한다.
+`fs.pipe-adaptive-debug` (0/1/2, 기본 0)는 PR #12([2])가 공용 테이블과 `struct pipe_adapt_config.debug`로 등록했다 (값 검증 ≤ 2 포함). #4에서는 [1]이 별도 항목으로 등록하기로 했으나, 중복을 피하려고 PR #12 구현을 그대로 쓴다 (PR #12 리뷰). [1]은 `config.debug >= 1`일 때만 dump한다.
 
 | | debug=1 (해제 시 dump) | debug=2 (window 판단 trace) |
 |---|---|---|
@@ -156,19 +156,21 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | 시점 | pipe 해제 시 1줄 | tick이 window를 판단할 때마다 1줄 |
 | 컬럼 | 아래 v2 | `v, pipe_id, t_ms, elapsed_ms, cur_slots, nrbufs, target, new_slots, result` + delta 필드 (handoff 2 §3 `struct pa_delta` 순서) |
 
-**debug=1 컬럼**
+**해제 dump 컬럼 (debug ≥ 1)**
 - 컬럼은 `fs/pipe_adapt.c`의 `pa_dump_cols[]` 표 **한 곳**에서만 정의한다. dump 줄과 debugfs `dump_columns`(CSV 헤더)가 모두 이 표에서 생성된다.
 - 컬럼을 바꾸면 `PA_DUMP_VERSION`을 올린다 (debugfs `dump_version`, dump 첫 컬럼 `v`).
 - **v2**: 메타 `v,pipe_id,life_ms,buffers,user_set` → README §4 핵심 필드(구조체 순서) → #3 experimental 필드(#3 표 순서). `user_set`은 `F_SETPIPE_SZ`로 크기를 정한 pipe를 분석에서 걸러내기 위한 것이다 ([5]).
 
+`last_full`, `last_active`, `t_created`는 pipe 해제 시점 기준 경과 ms다. 기록이 없는 `last_full`과 `last_active`는 `-1`이다.
+
 **debug=2 참고** ([2] 구현, 컬럼 정의는 handoff 2)
 - `t_ms`는 `ktime_get_ns()`(CLOCK_MONOTONIC) 기준이다. [5]의 측정과 같은 시간축이다.
 - `result`는 반환값이 아니라 allowed 결과와 `cur_slots`·`new_slots`·`target` 비교로 정한다 (denied / 변경 없음 / grow / shrink / 부분 shrink). PR #7의 `pipe_adapt_resize_locked()`는 성공과 보류 모두 0을 반환하기 때문이다.
-- adaptive=0이면 tick이 돌지 않으므로 debug=2 출력도 없다 (§4-1).
+- adaptive=0이면 tick이 돌지 않으므로 window trace도 없다 (§4-1).
 
 **수집**
 - debug=1: `dmesg | grep pipe_adapt_dump: | cut -d' ' -f2-`. pipe가 많으면(W5) printk 버퍼가 넘칠 수 있으니 `CONFIG_LOG_BUF_SHIFT`를 키우거나 `dmesg -w`로 계속 수집한다.
-- debug=2: dmesg가 아니라 `/sys/kernel/debug/tracing/trace_pipe`(또는 `trace`)에서 읽는다. 링버퍼는 가득 차면 오래된 줄을 덮어쓰므로, 긴 실험은 `trace_pipe`로 계속 읽거나 `buffer_size_kb`를 키운다.
+- debug=2 window trace: `/sys/kernel/debug/tracing/trace_pipe`(또는 `trace`)에서 읽는다. 링버퍼는 가득 차면 오래된 줄을 덮어쓰므로, 긴 실험은 `trace_pipe`로 계속 읽거나 `buffer_size_kb`를 키운다.
 - `pipe_id`는 두 출력 모두 같은 `%p` 해시라 같은 실행 안에서 이어 붙일 수 있다.
 - dump·trace를 켠 실행의 성능 숫자는 쓰지 않는다 ([5]).
 - `trace_printk()`가 들어가면 부팅 시 "trace_printk() being used" NOTICE가 뜬다. 기능 문제는 없고, 최종 정리 때 [2]가 tracepoint 전환을 검토한다.

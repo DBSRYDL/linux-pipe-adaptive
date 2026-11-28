@@ -18,6 +18,7 @@ case " $($BB cat /proc/cmdline) " in
     *" adapt.selftest=1 "*) /bin/pipe_constraint || failed=1 ;;
     *) /bin/pipe_constraint --expect-no-selftest || failed=1 ;;
 esac
+/bin/pipe_policy_smoke || failed=1
 if [ "$failed" = 0 ]; then
     echo 'ADAPT_TEST_RESULT: PASS'
 else

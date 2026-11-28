@@ -81,7 +81,7 @@ pipe_write / pipe_read
 | full 대기 횟수·시간 | `full_waits`, `full_wait_ns` | `pipe_write`의 `pipe_wait()` 전후 |
 | empty 대기 횟수·시간 | `empty_waits`, `empty_wait_ns` | `pipe_read`의 `pipe_wait()` 전후 |
 | EAGAIN 횟수 | `eagain` | `pipe_write`의 `O_NONBLOCK` 반환 경로 (압력만 기록) |
-| 최대 점유 슬롯 | `occ_max` | write 후 `nrbufs` 비교 |
+| 최대 점유 슬롯 | `occ_max` | write 후 `nrbufs` 비교. tick이 판단 뒤 현재 `nrbufs`로 리셋 (window 시작 점유 포함) |
 | 마지막 full 시각 | `last_full` | full 대기 진입 시 (jiffies) |
 | 마지막 활동 시각 | `last_active` | read/write 끝 (jiffies) — idle 판정용 |
 
@@ -113,9 +113,17 @@ struct pipe_adapt_stats {               /* [1] 소유. 누적값만 */
 	unsigned long last_active;          /* jiffies */
 };
 
+struct pipe_adapt_snap {                /* [2] 소유: 누적 핵심 필드 7개만 (#3) */
+	u64 bytes_in, bytes_out;
+	u64 full_wait_ns, empty_wait_ns;
+	u32 full_waits, empty_waits;
+	u32 eagain;
+};
+
 struct pipe_adapt_state {               /* pipe_inode_info 안에 embed */
 	struct pipe_adapt_stats st;
-	struct pipe_adapt_stats snap;       /* [2] 소유: 직전 window snapshot */
+	struct pipe_adapt_snap snap;        /* [2] 소유: 직전 window snapshot */
+	struct pa_policy_state pol;         /* [2] 소유: pipe별 정책 상태 (pipe_adapt_policy.h) */
 	unsigned long t_last_decide;        /* [2] 소유 */
 	bool user_set;                      /* [4] 소유: F_SETPIPE_SZ 사용 시 true */
 };
@@ -131,6 +139,8 @@ int          pipe_adapt_resize_locked(struct pipe_inode_info *p, unsigned int nr
 /* 조건 후보: 함수 하나 = 후보 하나, sysctl 인덱스로 선택 */
 typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s);
 ```
+
+> **[2] 정책 구현**: 조건 후보는 `include/linux/pipe_adapt_policy.h`에 window delta(`struct pa_delta`)와 정책 상태만 보는 함수로 구현한다(handoff 2 §3). 커널과 `tools/adapt/policy/`의 단위 테스트·시뮬레이터가 같은 코드를 컴파일한다. `pa_cond_fn` 시그니처 변경은 팀 결정 전이라 그대로 둔다.
 
 **책임 경계**
 - **`user->pipe_bufs` 갱신은 [3]만 한다.** [4]는 "이 크기가 허용되는가"만 판단하고 상태를 바꾸지 않는다.
@@ -151,7 +161,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | 항목 | 1차 처리 |
 |---|---|
 | 점유 중 pipe shrink | **부분 shrink 포함.** target을 점유 슬롯 이상인 2의 거듭제곱으로 올린 뒤 범위 안이면 축소. 불가능하면 유지. raw resize의 `-EBUSY` 동작은 유지 |
-| I/O가 멈춘 pipe shrink | **타이머 없음 (lazy).** 다음 I/O 시 `now - last_active`가 idle 기준을 넘으면 밀린 만큼 한 번에 목표 크기로 판단 |
+| I/O가 멈춘 pipe shrink | **타이머 없음 (lazy).** 다음 I/O의 tick에서 I/O 없이 지나간 window 수(`idle_windows`)만큼 **선택한 shrink 조건이** 한 번에 판단. shrink 인덱스 0이면 줄이지 않음 (#8). 가득 찬 pipe에서 writer가 막혀 있던 구간은 idle로 세지 않음 |
 | `O_NONBLOCK` EAGAIN | 압력만 기록, 그 자리에서 grow하지 않음 |
 | `F_GETPIPE_SZ` | 실제 현재 cap 반환 |
 | `F_SETPIPE_SZ`를 쓴 pipe | adaptive 대상에서 제외 (`user_set`) |
@@ -169,6 +179,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 |---|---|---|
 | `include/linux/pipe_fs_i.h` | `struct pipe_adapt_state adapt;` 1줄 | [1] (stub) |
 | `include/linux/pipe_adapt.h` | 신규 헤더 | [1] (stub), 이후 공용 |
+| `include/linux/pipe_adapt_policy.h` | 신규 헤더: 정책 판단 함수(커널·사용자 공간 공용). `fs/pipe_adapt.c`만 `PA_POLICY_IMPL`로 함수를 포함 | [2] |
 | `fs/pipe.c` | `pipe_write`/`pipe_read` 끝·대기 전후 hook, `alloc_pipe_info` init hook | [1] |
 | `fs/pipe.c` | `free_pipe_info()` 맨 앞(`account_pipe_buffers()` 전) `pipe_adapt_release()` 해제 hook (#2) | [1] |
 | `fs/pipe.c` | `pipe_resize_locked()` 및 공통 회계/ring 처리. 내부 `pipe_resize_auto_locked()`가 원자적 UID 예산 최종 검사 | [3], 제약 통합 검토 |
@@ -187,8 +198,10 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | 이름 | 의미 | 기본값 |
 |---|---|---|
 | `pipe-adaptive` | adaptive on/off | `0` (off) |
-| `pipe-adaptive-grow` | grow 조건 후보 인덱스 | `0` (stub), selftest만 `99` 오실레이터 |
-| `pipe-adaptive-shrink` | shrink 조건 후보 인덱스 | `0` (stub), selftest만 `99` 오실레이터 |
+| `pipe-adaptive-grow` | grow 조건 후보 인덱스: `0` 끔, `1`–`5` = G1–G5 | `0`, selftest만 `99` 오실레이터 |
+| `pipe-adaptive-shrink` | shrink 조건 후보 인덱스: `0` 끔, `1`–`3` = S1–S3 | `0`, selftest만 `99` 오실레이터 |
+| `pipe-adaptive-params` | 정책 파라미터 정수 4개. `[0]`,`[1]` = grow, `[2]`,`[3]` = shrink, `0`이면 기본값 (`tools/adapt/policy/README.md`) | `0 0 0 0` |
+| `pipe-adaptive-debug` | `1` = 해제 시 pipe별 dump ([1]), `2` = window 판단마다 trace ([2], `trace_printk`, `pipe_adapt_win:`) | `0` |
 | `pipe-adaptive-window-ms` | 정책 판단 window | `100` |
 | `pipe-adaptive-min-slots` / `-max-slots` | 자동 조정 하한/상한 | `2` / `1 MiB / PAGE_SIZE` (임시 기본값, baseline 후 조정) |
 

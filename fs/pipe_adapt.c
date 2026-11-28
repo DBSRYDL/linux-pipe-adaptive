@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0
 /* Shared adaptive hooks, constraints, controls and counters (C interface). */
+/* [2]: also compile the decision functions of <linux/pipe_adapt_policy.h> */
+#define PA_POLICY_IMPL
 #include <linux/atomic.h>
 #include <linux/debugfs.h>
 #include <linux/init.h>
 #include <linux/jiffies.h>
+#include <linux/kernel.h>
+#include <linux/ktime.h>
 #include <linux/log2.h>
+#include <linux/math64.h>
 #include <linux/mm.h>
 #include <linux/mutex.h>
 #include <linux/percpu.h>
@@ -16,9 +21,6 @@
 #include <linux/string.h>
 #include <linux/sysctl.h>
 #include <linux/timekeeping.h>
-
-/* [1] debug dump switch. TODO(PR #12): use config.debug */
-static int sysctl_pipe_adaptive_debug __read_mostly;
 
 static atomic64_t pa_grow_count;
 static atomic64_t pa_shrink_count;
@@ -270,17 +272,26 @@ static unsigned long pa_enabled_at;
 #ifdef CONFIG_SYSCTL
 static DEFINE_MUTEX(pipe_adapt_sysctl_mutex);
 
+/* [2]: implemented candidates, plus the selftest-only oscillator */
+static bool pa_index_valid(unsigned int index, unsigned int nr)
+{
+#ifdef PIPE_ADAPT_SELFTEST
+	if (index == PA_OSCILLATOR)
+		return true;
+#endif
+	return index < nr;
+}
+
 static bool pipe_adapt_config_valid(const struct pipe_adapt_config *config)
 {
-	if (config->grow || config->shrink) {
-#ifdef PIPE_ADAPT_SELFTEST
-		if ((config->grow && config->grow != 99) ||
-		    (config->shrink && config->shrink != 99))
-			return false;
-#else
+	int i;
+
+	if (!pa_index_valid(config->grow, PA_GROW_NR) ||
+	    !pa_index_valid(config->shrink, PA_SHRINK_NR) || config->debug > 2)
 		return false;
-#endif
-	}
+	for (i = 0; i < PA_NR_PARAMS; i++)
+		if (config->params[i] < 0)
+			return false;
 	return config->enabled <= 1 && config->window_ms >= 1 &&
 		config->window_ms <= 60000 &&
 		config->min_slots >= 1 &&
@@ -313,6 +324,8 @@ static int pipe_adapt_sysctl(struct ctl_table *table, int write,
 		field = &next.window_ms;
 	else if (table->data == &pipe_adapt_config.grow)
 		field = &next.grow;
+	else if (table->data == &pipe_adapt_config.debug)
+		field = &next.debug;
 	else
 		field = &next.shrink;
 
@@ -351,6 +364,38 @@ static int pipe_adapt_sysctl(struct ctl_table *table, int write,
 		static_branch_enable(&pipe_adapt_key);
 	else if (!next.enabled && was_enabled)
 		static_branch_disable(&pipe_adapt_key);
+out:
+	mutex_unlock(&pipe_adapt_sysctl_mutex);
+	return ret;
+}
+
+/* [2]: fs.pipe-adaptive-params, PA_NR_PARAMS non-negative ints (0 = default) */
+static int pipe_adapt_params_sysctl(struct ctl_table *table, int write,
+				    void __user *buffer, size_t *lenp,
+				    loff_t *ppos)
+{
+	struct pipe_adapt_config next;
+	struct ctl_table temporary = *table;
+	int values[PA_NR_PARAMS];
+	int ret;
+
+	mutex_lock(&pipe_adapt_sysctl_mutex);
+	pipe_adapt_get_config(&next);
+	memcpy(values, next.params, sizeof(values));
+	temporary.data = values;
+	temporary.maxlen = sizeof(values);
+	ret = proc_dointvec(&temporary, write, buffer, lenp, ppos);
+	if (ret || !write)
+		goto out;
+
+	memcpy(next.params, values, sizeof(values));
+	if (!pipe_adapt_config_valid(&next)) {
+		ret = -EINVAL;
+		goto out;
+	}
+	spin_lock(&pipe_adapt_config_lock);
+	pipe_adapt_config = next;
+	spin_unlock(&pipe_adapt_config_lock);
 out:
 	mutex_unlock(&pipe_adapt_sysctl_mutex);
 	return ret;
@@ -400,14 +445,19 @@ static struct ctl_table pipe_adapt_sysctls[] = {
 		.proc_handler = pipe_adapt_sysctl,
 	},
 	{
-		/* TODO(PR #12): use config.debug */
+		/* Values per #4: [1] owns 1 (release dump), [2] owns 2. */
 		.procname = "pipe-adaptive-debug",
-		.data = &sysctl_pipe_adaptive_debug,
-		.maxlen = sizeof(int),
+		.data = &pipe_adapt_config.debug,
+		.maxlen = sizeof(pipe_adapt_config.debug),
 		.mode = 0644,
-		.proc_handler = proc_dointvec_minmax,
-		.extra1 = SYSCTL_ZERO,
-		.extra2 = SYSCTL_ONE,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-params",
+		.data = &pipe_adapt_config.params,
+		.maxlen = sizeof(pipe_adapt_config.params),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_params_sysctl,
 	},
 	{ }
 };
@@ -469,6 +519,8 @@ struct pa_dump_col {
 	const char *name;
 	size_t off;
 	size_t size;
+	bool timestamp;
+	bool zero_is_unset;
 };
 
 #define PA_COL(f) {							\
@@ -477,26 +529,31 @@ struct pa_dump_col {
 	.size = sizeof_field(struct pipe_adapt_stats, f),		\
 }
 
+#define PA_TIME_COL(f, unset) {					\
+	.name = #f,						\
+	.off = offsetof(struct pipe_adapt_stats, f),		\
+	.timestamp = true,					\
+	.zero_is_unset = (unset),				\
+}
+
 /*
- * TODO(#4): column order is pending agreement with [5]. Edit only this
- * table and bump PA_DUMP_VERSION; the dump line and debugfs dump_columns
- * are both generated from it. Stats columns: README §4 core fields, then
- * the #3 experimental fields in #3 order.
+ * Keep the dump row and debugfs dump_columns in sync. Stats columns
+ * follow README §4, then the #3 experimental fields.
  */
-#define PA_DUMP_VERSION	1
-#define PA_DUMP_META	"v,pipe_id,life_ms,buffers"
+#define PA_DUMP_VERSION	2
+#define PA_DUMP_META	"v,pipe_id,life_ms,buffers,user_set"
 
 static const struct pa_dump_col pa_dump_cols[] = {
 	PA_COL(bytes_in), PA_COL(bytes_out),
 	PA_COL(full_wait_ns), PA_COL(empty_wait_ns),
 	PA_COL(full_waits), PA_COL(empty_waits),
 	PA_COL(eagain), PA_COL(occ_max),
-	PA_COL(last_full), PA_COL(last_active),
+	PA_TIME_COL(last_full, true), PA_TIME_COL(last_active, true),
 	PA_COL(nb_partial), PA_COL(empty_eagain),
 	PA_COL(write_calls), PA_COL(read_calls),
 	PA_COL(full_rewaits), PA_COL(occ_sum), PA_COL(occ_samples),
 	PA_COL(merges), PA_COL(max_waiting_writers), PA_COL(resizes),
-	PA_COL(occ_max_life), PA_COL(t_created),
+	PA_COL(occ_max_life), PA_TIME_COL(t_created, false),
 };
 
 #define PA_DUMP_LEN	640
@@ -644,40 +701,162 @@ void pipe_adapt_release(struct pipe_inode_info *p)
 {
 	const struct pipe_adapt_stats *st = &p->adapt.st;
 	char buf[PA_DUMP_LEN];
+	unsigned long now;
 	size_t i;
 	int n;
 
-	if (!READ_ONCE(sysctl_pipe_adaptive_debug))
+	/* debug >= 1: pipe_id joins this line with the debug=2 window trace */
+	if (!READ_ONCE(pipe_adapt_config.debug))
 		return;
 
-	n = scnprintf(buf, sizeof(buf), "%d,%p,%u,%u", PA_DUMP_VERSION, p,
-		      jiffies_to_msecs(jiffies - st->t_created), p->buffers);
-	for (i = 0; i < ARRAY_SIZE(pa_dump_cols); i++)
-		n += scnprintf(buf + n, sizeof(buf) - n, ",%llu",
-			       pa_dump_read(st, &pa_dump_cols[i]));
+	now = jiffies;
+	n = scnprintf(buf, sizeof(buf), "%d,%p,%u,%u,%u", PA_DUMP_VERSION,
+		      p, jiffies_to_msecs(now - st->t_created), p->buffers,
+		      (unsigned int)p->adapt.user_set);
+	for (i = 0; i < ARRAY_SIZE(pa_dump_cols); i++) {
+		const struct pa_dump_col *col = &pa_dump_cols[i];
+
+		if (col->timestamp) {
+			unsigned long stamp =
+				*(const unsigned long *)((const char *)st + col->off);
+			long long elapsed_ms = -1;
+
+			if (stamp || !col->zero_is_unset)
+				elapsed_ms = jiffies_to_msecs(now - stamp);
+			n += scnprintf(buf + n, sizeof(buf) - n, ",%lld",
+				       elapsed_ms);
+		} else {
+			n += scnprintf(buf + n, sizeof(buf) - n, ",%llu",
+				       pa_dump_read(st, col));
+		}
+	}
 	pr_info("pipe_adapt_dump: %s\n", buf);
 }
 
-/* Policy remains a no-op stub except for the selftest-only oscillator. */
+/* ---- [2] decision policy ------------------------------------------- */
+
+static void pa_snap_take(struct pipe_adapt_snap *snap,
+			 const struct pipe_adapt_stats *st)
+{
+	snap->bytes_in = st->bytes_in;
+	snap->bytes_out = st->bytes_out;
+	snap->full_wait_ns = st->full_wait_ns;
+	snap->empty_wait_ns = st->empty_wait_ns;
+	snap->full_waits = st->full_waits;
+	snap->empty_waits = st->empty_waits;
+	snap->eagain = st->eagain;
+}
+
+/*
+ * Build this window's delta and decide. Called only after a window passed
+ * (tick checks). A tick runs on every read/write, so if more than one window
+ * elapsed since the last decision, the extra windows had no I/O at all: they
+ * are passed as idle_windows and replayed by the selected shrink condition
+ * (lazy idle shrink, #8). last_active is not used for this because [1] has
+ * already updated it for the current I/O when the tick runs. A gap with a
+ * writer blocked on a full pipe is not idle (pa_delta_set_time()).
+ */
+static unsigned int pa_decide(struct pipe_inode_info *p,
+			      struct pipe_adapt_state *s,
+			      const struct pipe_adapt_config *config,
+			      struct pa_delta *d)
+{
+	const struct pipe_adapt_stats *st = &s->st;
+	const struct pipe_adapt_snap *snap = &s->snap;
+	unsigned long now = jiffies;
+	u32 window = max(config->window_ms, 1U);
+	struct pa_params pp;
+
+	memset(d, 0, sizeof(*d));
+	d->window_ms = window;
+	d->cur_slots = p->buffers;
+	d->occ_now = p->nrbufs;
+#ifdef PIPE_ADAPT_SELFTEST
+	if (config->grow == PA_OSCILLATOR && config->shrink == PA_OSCILLATOR) {
+		s->t_last_decide = now;
+		return p->buffers < config->max_slots ? config->max_slots :
+			config->min_slots;
+	}
+#endif
+	if (!s->t_last_decide) {
+		/*
+		 * First window: a new pipe, or adaptive was switched off and
+		 * on again (the tick clears t_last_decide then, #9). Start
+		 * measuring from now and drop history from before the gap.
+		 */
+		memset(&s->pol, 0, sizeof(s->pol));
+		pa_snap_take(&s->snap, st);
+		s->t_last_decide = now;
+		return p->buffers;
+	}
+
+	pa_delta_set_time(d, jiffies_to_msecs(now - s->t_last_decide), window,
+			  p->waiting_writers);
+	d->bytes_in = st->bytes_in - snap->bytes_in;
+	d->bytes_out = st->bytes_out - snap->bytes_out;
+	d->full_wait_ns = st->full_wait_ns - snap->full_wait_ns;
+	d->empty_wait_ns = st->empty_wait_ns - snap->empty_wait_ns;
+	d->full_waits = st->full_waits - snap->full_waits;
+	d->empty_waits = st->empty_waits - snap->empty_waits;
+	d->eagain = st->eagain - snap->eagain;
+	d->occ_max = st->occ_max;
+	pa_snap_take(&s->snap, st);
+	s->t_last_decide = now;
+
+	if (config->grow == PA_GROW_OFF && config->shrink == PA_SHRINK_OFF)
+		return p->buffers;
+	memcpy(pp.p, config->params, sizeof(pp.p));
+	pp.window_ms = window;
+	return pa_policy_decide(&s->pol, d, config->grow, config->shrink, &pp);
+}
+
 unsigned int pipe_adapt_decide(struct pipe_inode_info *p,
 			       struct pipe_adapt_state *s)
 {
 	struct pipe_adapt_config config;
+	struct pa_delta d;
 
 	pipe_adapt_get_config(&config);
-	s->t_last_decide = jiffies;
-#ifdef PIPE_ADAPT_SELFTEST
-	if (config.grow == 99 && config.shrink == 99)
-		return p->buffers < config.max_slots ? config.max_slots :
-			config.min_slots;
-#endif
-	return p->buffers;
+	return pa_decide(p, s, &config, &d);
+}
+
+#define PA_WIN_VERSION	1
+
+static const char *pa_result(unsigned int cur, unsigned int target,
+			     unsigned int now, bool allowed)
+{
+	if (target == cur)
+		return "keep";
+	if (!allowed)
+		return "denied";
+	if (now == cur)
+		return "deferred";
+	if (now > cur)
+		return "grow";
+	return now > target ? "partial" : "shrink";
+}
+
+/* fs.pipe-adaptive-debug=2: one line per decided window (#4). */
+static void pa_trace_window(struct pipe_inode_info *p,
+			    const struct pa_delta *d, unsigned int cur,
+			    unsigned int target, bool allowed)
+{
+	trace_printk(
+		"pipe_adapt_win: %u,%p,%llu,%u,%u,%u,%u,%u,%s,%llu,%llu,%llu,%llu,%llu,%llu,%u,%u,%u,%u,%u,%u\n",
+		PA_WIN_VERSION, p, div_u64(ktime_get_ns(), NSEC_PER_MSEC),
+		d->elapsed_ms, cur, d->occ_now, target, p->buffers,
+		pa_result(cur, target, p->buffers, allowed),
+		d->bytes_in, d->bytes_out, d->full_wait_ns, d->empty_wait_ns,
+		d->empty_ns, d->below_half_ns, d->full_waits, d->empty_waits,
+		d->eagain, d->occ_max, d->idle_windows, d->writers_waiting);
 }
 
 void __pipe_adapt_tick(struct pipe_inode_info *p)
 {
 	struct pipe_adapt_config config;
-	unsigned int target, window;
+	struct pa_delta d;
+	unsigned int cur, target, window;
+	bool allowed = false;
 
 	lockdep_assert_held(&p->mutex);
 	/* Cheap gates, followed by full locked-snapshot revalidation. */
@@ -700,11 +879,22 @@ void __pipe_adapt_tick(struct pipe_inode_info *p)
 	 */
 	if (time_before(p->adapt.t_last_decide, READ_ONCE(pa_enabled_at)))
 		p->adapt.t_last_decide = 0;
-	target = pipe_adapt_decide(p, &p->adapt);
-	p->adapt.st.occ_max = 0;
+	cur = p->buffers;
+	target = pa_decide(p, &p->adapt, &config, &d);
+	/*
+	 * The next window starts at the current occupancy. Reads only lower
+	 * it, so with the write-end samples this is the window maximum even
+	 * when the window has no write at all.
+	 */
+	p->adapt.st.occ_max = p->nrbufs;
 	atomic64_inc(&pa_decide_count);
-	if (target != p->buffers && pipe_adapt_allowed(p, target))
-		pipe_adapt_resize_locked(p, target);
+	if (target != cur) {
+		allowed = pipe_adapt_allowed(p, target);
+		if (allowed)
+			pipe_adapt_resize_locked(p, target);
+	}
+	if (config.debug == 2)
+		pa_trace_window(p, &d, cur, target, allowed);
 }
 
 static int pa_counter_get(void *data, u64 *value)

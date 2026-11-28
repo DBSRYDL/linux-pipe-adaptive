@@ -12,6 +12,7 @@
 
 #include <linux/jump_label.h>
 #include <linux/types.h>
+#include <linux/pipe_adapt_policy.h>
 
 #ifdef PIPE_ADAPT_SELFTEST
 #include <linux/completion.h>
@@ -53,9 +54,10 @@ enum pipe_adapt_event {
  * @full_waits:    count [cum]; full-wait end, one per pipe_wait() call
  * @empty_waits:   count [cum]; empty-wait end, one per pipe_wait() call
  * @eagain:        count [cum]; O_NONBLOCK writer hit full, wrote nothing
- * @occ_max:       slots [win]; max nrbufs seen at write end, full-wait
- *                 begin and EAGAIN. Reset by tick() after a window is
- *                 decided; clamped to the new size by note_resize()
+ * @occ_max:       slots [win]; max nrbufs seen at window start, write
+ *                 end, full-wait begin and EAGAIN. tick() sets it to the
+ *                 current nrbufs after a window is decided; clamped to
+ *                 the new size by note_resize()
  * @last_full:     [time]; full-wait begin
  * @last_active:   [time]; write end and read end
  *
@@ -100,14 +102,28 @@ struct pipe_adapt_stats {
 	unsigned long t_created;
 };
 
+/*
+ * [2] owns: the cumulative fields of struct pipe_adapt_stats at the last
+ * decision. Only fields that need a window delta are kept (#3); occ_max is
+ * reset per window and timestamps are read directly.
+ */
+struct pipe_adapt_snap {
+	u64 bytes_in, bytes_out;
+	u64 full_wait_ns, empty_wait_ns;
+	u32 full_waits, empty_waits;
+	u32 eagain;
+};
+
 /**
  * struct pipe_adapt_state - embedded in pipe_inode_info, under pipe->mutex
  * @st:            signals, written by [1]
- * @snap:          copy of @st at the last decided window; [2] owns
+ * @snap:          cumulative fields of @st at the last decided window;
+ *                 [2] owns
+ * @pol:           per-pipe policy state; [2] owns
  * @t_last_decide: jiffies when [2] last decided a window; [2] owns.
- *                 tick() resets @st.occ_max when this changes, and resets
- *                 this to 0 ("first window") on the first decision after
- *                 fs.pipe-adaptive goes 0->1
+ *                 tick() sets @st.occ_max to the current occupancy when
+ *                 this changes, and resets this to 0 ("first window") on
+ *                 the first decision after fs.pipe-adaptive goes 0->1
  * @user_set:      F_SETPIPE_SZ was used, pipe is excluded; [4] owns
  * @test_alloc_flags:  PIPE_ADAPT_SELFTEST only: resize allocation fault
  *                     injection (PIPE_ADAPT_TEST_*)
@@ -115,7 +131,8 @@ struct pipe_adapt_stats {
  */
 struct pipe_adapt_state {
 	struct pipe_adapt_stats st;
-	struct pipe_adapt_stats snap;
+	struct pipe_adapt_snap snap;
+	struct pa_policy_state pol;
 	unsigned long t_last_decide;
 	bool user_set;
 #ifdef PIPE_ADAPT_SELFTEST
@@ -189,7 +206,11 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
  */
 void pipe_adapt_release(struct pipe_inode_info *p);
 
-/* Condition candidates: one function per candidate, selected by sysctl. */
+/*
+ * Condition candidates: one function per candidate, selected by sysctl.
+ * The implemented candidates live in <linux/pipe_adapt_policy.h> and take
+ * a window delta instead (handoff 2 §3), so userspace can run them too.
+ */
 typedef bool (*pa_cond_fn)(struct pipe_inode_info *p,
 			   struct pipe_adapt_state *s);
 
@@ -199,8 +220,10 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p,
  * @min_slots: minimum automatic capacity, in buffer slots
  * @max_slots: maximum automatic capacity, in buffer slots
  * @window_ms: minimum time between policy decisions
- * @grow: grow candidate index (99 is selftest-only)
- * @shrink: shrink candidate index (99 is selftest-only)
+ * @grow: grow candidate index (enum pa_grow_index; 99 is selftest-only)
+ * @shrink: shrink candidate index (enum pa_shrink_index; 99 is selftest-only)
+ * @debug: 0 off, 1 per-pipe dump on release ([1]), 2 per-window trace ([2])
+ * @params: policy parameters, 0 = default ([0],[1] grow, [2],[3] shrink)
  *
  * Bounds are powers of two and min_slots <= max_slots. A slot represents
  * PAGE_SIZE bytes of capacity, not a resident page or an occupied slot.
@@ -211,6 +234,8 @@ struct pipe_adapt_config {
 	unsigned int max_slots;
 	unsigned int window_ms;
 	unsigned int grow, shrink;
+	unsigned int debug;
+	int params[PA_NR_PARAMS];
 };
 
 void pipe_adapt_get_config(struct pipe_adapt_config *config);
