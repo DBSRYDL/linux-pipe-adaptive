@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 담당 | 이윤교 (resize [3]도 담당 — `3-resize.md` 참고) |
-| 브랜치 | `feat/eval` |
+| 브랜치 | `feat/eval-bench` (예전 `feat/eval`은 PR #7의 공용 runner와 겹쳐 쓰지 않는다) |
 | 시작 조건 | **지금 바로 가능** — baseline은 vanilla 5.4.214로 잰다. stub을 기다릴 필요 없음 |
 | 앞 단계 | [1]–[4] 전체 (sysctl로 제어, debugfs로 관측) |
 | 뒤 단계 | [2] 정책 선별, 최종 보고서 |
@@ -17,14 +17,24 @@
 
 > 세부 수치(임계값, 주 지표의 X, min/max)는 모두 **baseline 측정 후 확정**한다 (11/11 결정). 그래서 [5]의 baseline이 전체 일정의 선행 조건이다.
 
+> **11/30 갱신**: 도구(§1의 1–4)를 `tools/adapt/bench/`에 구현했다. 사용법과 워크로드의 정확한 수치는 `tools/adapt/bench/README.md`가 기준이다. #14에서 정한 대로 아래가 처음 계획과 다르다.
+> - 워크로드·sampler를 `pipebench.c` 하나로 합쳤다. 실행마다 직전 `total_slots`를 빼야 해서 표본을 뜨는 쪽과 pipe를 만드는 쪽이 같은 프로세스인 편이 단순하다.
+> - W6의 1 MiB 기준선은 LD_PRELOAD shim(`fixsz.c`)이나 `init-slots` 대신 `pipebench exec`가 pipe를 직접 만들어 두 프로그램을 잇는다. 공용 initramfs의 BusyBox가 static이라 shim이 걸리지 않는다.
+> - CSV에 `variant`, `pin` 컬럼이 들어갔고, 합의한 16개 뒤에 5개를 덧붙였다.
+> - VM은 `-smp 4,sockets=4,cores=1,threads=1`이다. ACPI가 꺼진 게스트라 소켓을 명시해야 CPU 4개가 잡힌다.
+> - W3는 writer 쪽 burst이고, pipesim의 A·D를 W3-A·W3-D로 같이 둔다 ([2] 동의).
+> - 최댓값은 `peak_total_slots`가 아니라 10 ms 표본의 최댓값이다 (`peak_total_slots`는 부팅 후 최댓값이고 읽기 전용).
+>
+> 측정(§1의 5–7)은 아직이다. KVM이 되는 장비에서 돌려 #14에 올린다.
+
 ---
 
 ## 1. 해야 할 일
 
-1. [ ] **측정 환경 구축** (KVM QEMU + `config-perf`, §5-1)
-2. [ ] **워크로드 W1–W6 구현** (`tools/adapt/bench/`, C, static 링크) — §5-2
-3. [ ] **sampler**: 실행 중 10 ms마다 debugfs `total_slots`를 읽고, 시작/종료 시 모든 카운터를 스냅샷 → CSV
-4. [ ] **runner 스크립트**: (설정 × 워크로드 × 반복)을 자동 실행 → `results/*.csv`
+1. [x] **측정 환경 구축** (KVM QEMU + `config-perf`, §5-1) — `run_bench.sh`
+2. [x] **워크로드 W1–W6 구현** (`tools/adapt/bench/`, C, static 링크) — §5-2
+3. [x] **sampler**: 실행 중 10 ms마다 debugfs `total_slots`를 읽고, 시작/종료 시 모든 카운터를 스냅샷 → CSV
+4. [x] **runner 스크립트**: (설정 × 워크로드 × 반복)을 자동 실행 → `results/*.csv`
 5. [ ] **baseline 측정** (vanilla 커널): 고정 64 KiB, 고정 1 MiB → **X 값과 세부 수치 제안의 근거 자료를 팀에 공유**
 6. [ ] [2]의 조건쌍 15개 선별 실험 지원 (하네스 제공, 실행 분담은 [2]와 협의)
 7. [ ] 최종 비교 (64 KiB / 1 MiB / adaptive 상위 쌍) 및 그래프
@@ -37,12 +47,12 @@
 
 | 경로 | 내용 |
 |---|---|
-| `tools/adapt/bench/w*.c` | 워크로드 |
-| `tools/adapt/bench/sampler.c` 또는 `.sh` | debugfs 샘플링 |
+| `tools/adapt/bench/pipebench.c` | 워크로드 W1–W6, debugfs 표본, CSV 한 줄 출력 |
+| `tools/adapt/bench/plan.py`, `init` | 한 번의 부팅에서 실행할 목록과 그것을 실행하는 게스트 init |
 | `tools/adapt/bench/run_bench.sh` | runner |
-| `tools/adapt/bench/fixsz.c` | (기준선용) LD_PRELOAD shim — §5-3 |
-| `tools/adapt/bench/analyze.py` | CSV → 표·그래프 |
+| `tools/adapt/bench/analyze.py` | 로그 → CSV, CSV → 요약 표 (그래프는 최종 비교 때 추가) |
 | `tools/adapt/bench/results/` | 결과 (용량이 크면 요약본만 commit) |
+| `tools/adapt/tests/test_bench_tools.py` | plan·parser 단위 테스트 |
 
 ---
 
@@ -144,9 +154,9 @@ baseline 두 설정은 **vanilla 커널(stub 이전)과 stub 커널 둘 다**에
 
 ## 6. 완료 기준
 
-- [ ] `run_bench.sh <config> <workload>` 한 줄로 CSV가 생성됨
+- [x] `run_bench.sh <config> <workload>` 한 줄로 CSV가 생성됨 (`run_bench.sh baseline --only W1`, `run_bench.sh pair --grow 2 --shrink 1`)
 - [ ] vanilla baseline (64 KiB / 1 MiB × W1–W6) 결과와 X 제안을 공유
-- [ ] [2]가 하네스를 써서 15쌍 실험을 돌릴 수 있음
+- [x] [2]가 하네스를 써서 15쌍 실험을 돌릴 수 있음 (`run_bench.sh policy` 또는 쌍마다 `pair`)
 - [ ] 최종 비교 표·그래프
 
 ---
@@ -160,7 +170,11 @@ baseline 두 설정은 **vanilla 커널(stub 이전)과 stub 커널 둘 다**에
 
 ## 8. 다른 담당과 합의할 것
 
-- [3]·[4]·[2]: debugfs 카운터와 sysctl 이름 확정 (§3 표가 기준)
-- [4]: `init-slots` 채택 여부 (안 하면 W6 기준선에 LD_PRELOAD shim 사용)
-- [1]: debug 덤프 CSV 형식, 실제 점유 카운터 필요 여부
-- [2]: 15쌍 실험 실행 분담, 결과 형식
+| 상대 | 내용 | 상태 |
+|---|---|---|
+| [3]·[4]·[2] | debugfs 카운터와 sysctl 이름 | README §7 기준으로 구현. 이름이 바뀌면 `pipebench.c`의 `read_counters()`와 `plan.py`의 `configs()`를 고친다 |
+| [4] | `init-slots` | 필요 없음. `pipebench exec`로 해결 (#14) |
+| [4]·[2] | W5의 `pipe-user-pages-soft` | 제안대로 구현: 0으로 푼 실행이 주 결과, 기본값 실행은 `-softdef` (#14, 답 대기) |
+| [1] | debug 덤프 CSV 형식 | 합의 (#4). [5]는 debug를 켠 실행의 성능 숫자를 쓰지 않는다 |
+| [2] | W3-A·W3-D | 합의 (#14) |
+| [2] | CSV 컬럼, 15쌍 실험 실행 분담 | #14, 답 대기 |

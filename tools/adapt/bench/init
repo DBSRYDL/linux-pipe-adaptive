@@ -1,0 +1,52 @@
+#!/bin/busybox sh
+# SPDX-License-Identifier: GPL-2.0
+# Benchmark guest: run /plan (tools/adapt/bench/plan.py) and print the rows.
+BB=/bin/busybox
+$BB mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+$BB mount -t proc proc /proc || exit 1
+$BB mount -t sysfs sysfs /sys || exit 1
+$BB mount -t debugfs debugfs /sys/kernel/debug
+$BB mount -t tmpfs -o size=75% tmpfs /tmp
+# Warnings and worse still reach the console (the host fails the run on them);
+# info messages such as "used greatest stack depth" would land inside a row.
+echo 5 >/proc/sys/kernel/printk
+
+echo "BENCH_META guest_kernel=$($BB uname -r)"
+echo "BENCH_META guest_cpus=$($BB grep -c ^processor /proc/cpuinfo)"
+echo "BENCH_META guest_mem_kb=$($BB awk '/MemTotal/ {print $2}' /proc/meminfo)"
+clock=/sys/devices/system/clocksource/clocksource0/current_clocksource
+echo "BENCH_META clocksource=$($BB cat $clock)"
+hyp=$($BB dmesg | $BB sed -n 's/.*Hypervisor detected: *//p' | $BB head -n 1)
+echo "BENCH_META hypervisor=${hyp:-none}"
+for f in /proc/sys/fs/pipe-*; do
+    echo "BENCH_META default.${f##*/}=$($BB cat "$f" | $BB tr '\t' ' ')"
+done
+
+runs=0
+failed=0
+while read -r verb rest; do
+    case "$verb" in
+    ''|'#'*) ;;
+    sysctl)
+        name=${rest%% *}
+        echo "${rest#* }" >"/proc/sys/fs/$name" 2>/dev/null || {
+            echo "BENCH_ERR sysctl $rest"; failed=$((failed + 1)); } ;;
+    gen)
+        /bin/pipebench gen $rest </dev/null || {
+            echo "BENCH_ERR gen $rest"; failed=$((failed + 1)); } ;;
+    run)
+        runs=$((runs + 1))
+        /bin/pipebench $rest </dev/null || {
+            echo "BENCH_ERR run $rest"; failed=$((failed + 1)); } ;;
+    *)
+        echo "BENCH_ERR unknown plan line: $verb $rest"
+        failed=$((failed + 1)) ;;
+    esac
+done </plan
+echo "BENCH_DONE runs=$runs failed=$failed"
+$BB sync
+# reboot -f drops what is still queued in the serial tty
+$BB sleep 1
+$BB reboot -f
+while :; do $BB sleep 1; done
