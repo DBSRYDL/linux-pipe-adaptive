@@ -794,6 +794,7 @@ struct pipe_inode_info *alloc_pipe_info(void)
 		pipe->user = user;
 		mutex_init(&pipe->mutex);
 		pipe_adapt_init(pipe);
+		pipe_adapt_slots_add(pipe_bufs);
 		return pipe;
 	}
 
@@ -810,6 +811,7 @@ void free_pipe_info(struct pipe_inode_info *pipe)
 	int i;
 
 	pipe_adapt_release(pipe);	/* before buffers is dropped (#2) */
+	pipe_adapt_slots_add(-(long)pipe->buffers);
 	(void) account_pipe_buffers(pipe->user, pipe->buffers, 0);
 	free_uid(pipe->user);
 	for (i = 0; i < pipe->buffers; i++) {
@@ -1294,6 +1296,7 @@ static int pipe_resize_accounted_locked(struct pipe_inode_info *pipe,
 		(void) account_pipe_buffers(pipe->user, old_slots, nr_slots);
 
 	pipe_adapt_note_resize(pipe, old_slots, nr_slots);
+	pipe_adapt_slots_add((long)nr_slots - (long)old_slots);
 
 	/* More room: let writers that sleep on the full pipe try again. */
 	if (nr_slots > old_slots && mode != PIPE_RESIZE_MANUAL)

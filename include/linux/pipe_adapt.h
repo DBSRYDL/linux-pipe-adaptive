@@ -207,6 +207,13 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 void pipe_adapt_release(struct pipe_inode_info *p);
 
 /*
+ * [3] reserved capacity of all pipes in slots: debugfs total_slots and
+ * peak_total_slots (#2, #15). Called next to every change of pipe->buffers
+ * (create, any resize, free). Not gated by pipe_adapt_key. Lock-free.
+ */
+void pipe_adapt_slots_add(long delta);
+
+/*
  * Condition candidates: one function per candidate, selected by sysctl.
  * The implemented candidates live in <linux/pipe_adapt_policy.h> and take
  * a window delta instead (handoff 2 §3), so userspace can run them too.
