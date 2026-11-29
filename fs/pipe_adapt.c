@@ -30,11 +30,36 @@ static atomic64_t pa_denied_count;
 static atomic64_t pa_denied_range;
 static atomic64_t pa_denied_budget;
 static atomic64_t pa_decide_count;
+/* [3] reserved capacity of all pipes and automatic resize cost (#2, #15) */
+static atomic64_t pa_total_slots;
+static atomic64_t pa_peak_total_slots;
+static atomic64_t pa_resize_ns_total;
 
 static void pa_deny(atomic64_t *reason)
 {
 	atomic64_inc(reason);
 	atomic64_inc(&pa_denied_count);
+}
+
+/**
+ * pipe_adapt_slots_add - follow the reserved capacity of every pipe
+ * @delta: slots added (pipe created or grown) or removed (shrunk or freed)
+ *
+ * total_slots is the sum of pipe->buffers over all live pipes, so it is the
+ * reserved-capacity metric of the evaluation and has to move with every
+ * path that changes pipe->buffers: creation, F_SETPIPE_SZ, raw and automatic
+ * resizes, and release. It is therefore not gated by pipe_adapt_key (#1) and
+ * also counts pipes that opted out with user_set. Lock-free; may be called
+ * with or without pipe->mutex.
+ */
+void pipe_adapt_slots_add(long delta)
+{
+	s64 total = atomic64_add_return(delta, &pa_total_slots);
+	s64 peak = atomic64_read(&pa_peak_total_slots);
+
+	while (total > peak &&
+	       !atomic64_try_cmpxchg(&pa_peak_total_slots, &peak, total))
+		;
 }
 
 #define PIPE_ADAPT_MIN_SLOTS	2U
@@ -226,6 +251,7 @@ int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
 {
 	enum pa_defer_reason reason;
 	unsigned int target, old_slots = pipe->buffers;
+	u64 t0;
 	int ret;
 
 	lockdep_assert_held(&pipe->mutex);
@@ -241,7 +267,15 @@ int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
 		pa_count_defer(reason);
 		return 0;
 	}
+	t0 = ktime_get_ns();
 	ret = pipe_resize_auto_locked(pipe, target);
+	/*
+	 * Same condition as grow_count + shrink_count, so that
+	 * resize_ns_total / (grow_count + shrink_count) is the mean cost of
+	 * one automatic resize (#15). Failed attempts are not timed.
+	 */
+	if (!ret && pipe->buffers != old_slots)
+		atomic64_add(ktime_get_ns() - t0, &pa_resize_ns_total);
 	if (!ret && pipe->buffers > old_slots)
 		atomic64_inc(&pa_grow_count);
 	else if (!ret && pipe->buffers < old_slots)
@@ -687,7 +721,7 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 	/*
 	 * [1] per-pipe bookkeeping for every resize, manual ones included.
 	 * Global grow/shrink counters are automatic-only (see resize_locked).
-	 * total_slots belongs to [3] (#2).
+	 * total_slots is [3]'s: pipe_adapt_slots_add() at the call site (#2).
 	 */
 	p->adapt.st.resizes++;
 	pa_sig_add(PA_SIG_RESIZES, 1);
@@ -955,6 +989,9 @@ static int __init pipe_adapt_init_interfaces(void)
 	pa_counter("denied_range", dir, &pa_denied_range);
 	pa_counter("denied_budget", dir, &pa_denied_budget);
 	pa_counter("decide_count", dir, &pa_decide_count);
+	pa_counter("total_slots", dir, &pa_total_slots);
+	pa_counter("peak_total_slots", dir, &pa_peak_total_slots);
+	pa_counter("resize_ns_total", dir, &pa_resize_ns_total);
 
 	/* [1] dump format and per-cpu signal totals */
 	debugfs_create_file("dump_columns", 0444, dir, NULL,

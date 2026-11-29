@@ -183,6 +183,7 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | `fs/pipe.c` | `pipe_write`/`pipe_read` 끝·대기 전후 hook, `alloc_pipe_info` init hook | [1] |
 | `fs/pipe.c` | `free_pipe_info()` 맨 앞(`account_pipe_buffers()` 전) `pipe_adapt_release()` 해제 hook (#2) | [1] |
 | `fs/pipe.c` | `pipe_resize_locked()` 및 공통 회계/ring 처리. 내부 `pipe_resize_auto_locked()`가 원자적 UID 예산 최종 검사 | [3], 제약 통합 검토 |
+| `fs/pipe.c` | `pipe->buffers`가 바뀌는 세 곳(`alloc_pipe_info()`, `pipe_resize_accounted_locked()`, `free_pipe_info()`)에서 `pipe_adapt_slots_add()` 1줄씩 (#2, #15) | [3] |
 | `fs/pipe.c` | `pipe_fcntl`(F_SETPIPE_SZ)에서 `user_set` 설정 | [4] |
 | `fs/Makefile` | `obj-y += pipe_adapt.o` | [1] (stub) |
 
@@ -219,6 +220,9 @@ typedef bool (*pa_cond_fn)(struct pipe_inode_info *p, struct pipe_adapt_state *s
 | `denied_range` / `denied_budget` | 형식/불가능한 범위와 예산 거절. 이미 도달한 방향 경계는 유지로 처리하며 점유 차단은 ebusy_count에 기록 |
 | `enomem_count` | 자동 실행 할당 실패 횟수 |
 | `decide_count` | 정책 판단 호출 횟수 (오버헤드 추정용) |
+| `total_slots` | 현재 살아 있는 모든 pipe의 `buffers` 합 (예약 용량, 단위 slot). adaptive off, `user_set` pipe, 수동·raw resize도 포함 |
+| `peak_total_slots` | 부팅 후 `total_slots`의 최댓값 |
+| `resize_ns_total` | 자동 resize 중 실제로 크기가 바뀐 것에 걸린 시간 합(ns). `resize_ns_total / (grow_count + shrink_count)` = 1회 평균 비용 |
 
 - 연구 중 자유롭게 추가·삭제하기 위해 sysctl이 아닌 debugfs 사용 (`debugfs_create_u64` / `debugfs_create_atomic_t`).
 - 이벤트 단위 분석이 필요해지면 tracepoint 추가 검토.

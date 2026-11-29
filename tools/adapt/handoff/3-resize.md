@@ -5,8 +5,8 @@
 | 항목 | 내용 |
 |---|---|
 | 담당 | 이윤교 (평가 장치 [5]도 담당 — `5-eval.md` 참고) |
-| 브랜치 | `feat/resize` (기존 `pipe_resize_locked()` 초안 있음 → stub merge 후 rebase) |
-| 시작 조건 | stub이 `main`에 merge된 후 (11/18 예정) |
+| 브랜치 | `feat/resize-counters` (resize 실행 자체는 PR #7로 merge됨. 남은 카운터·검증은 #15) |
+| 시작 조건 | PR #7(11/24), PR #13(11/28) merge 완료 |
 | 앞 단계 | [4] 제약 처리 (김대준) — 허용된 target만 들어옴 |
 | 뒤 단계 | 없음 (결과는 pipe 상태 변경 + debugfs 카운터 → [5]가 관측) |
 
@@ -15,16 +15,18 @@
                                                      ▲ 여기
 ```
 
+> **11/30 갱신**: resize 실행(§1의 1–3)은 PR #7에서 C안으로 구현되어 merge됐다. 이름이 계획과 달라졌다: `pipe_resize_ring()` → `__pipe_resize_bufs()`, 회계까지 묶은 공통 함수는 `pipe_resize_accounted_locked()`(`fs/pipe.c`), 해제 hook은 `pipe_adapt_release()`([1], PR #13). §1의 4–6은 #15에서 정한 대로 구현했다. 아래 §1–§2의 예전 설명은 계획 당시의 것이고, 실제 구현은 이 문단과 §4–§6이 기준이다.
+
 ---
 
 ## 1. 해야 할 일
 
-1. [ ] `feat/resize`를 stub이 들어간 `main` 위로 rebase
-2. [ ] **`pipe_set_size()`(L1069) 분리**
+1. [x] `feat/resize`를 stub이 들어간 `main` 위로 rebase (PR #7에 포함)
+2. [x] **`pipe_set_size()`(L1069) 분리**
    - 안쪽 함수 `pipe_resize_ring(pipe, nr_slots)`: **EBUSY 검사 + `kcalloc` + 링 복사 + 교체만** (L1110–1145 부분). 계정 처리와 권한 검사는 하지 않는다.
    - `pipe_set_size()`: vanilla와 똑같이 `round_pipe_size` → 권한·limit 검사 → `account_pipe_buffers` → `pipe_resize_ring()` → 실패하면 계정을 되돌림. **권한·반환값·실패 시 복구는 보존한다.** C안 예외: shrink는 vanilla의 선차감·실패 복구 대신 ring 변경 성공 후 차감한다. 같은 UID의 동시 grow가 아직 성공하지 않은 shrink 예산을 빌리지 못하게 하는 보수적인 차이다. 성공한 수동 설정의 user_set opt-out도 의도된 변경이다.
    - `pipe_resize_ring()`은 `pipe_adapt.c`에서 부를 수 있게 노출한다 (`pipe_fs_i.h`에 선언)
-3. [ ] **`pipe_adapt_resize_locked()` 구현** (`fs/pipe_adapt.c`)
+3. [x] **`pipe_adapt_resize_locked()` 구현** (`fs/pipe_adapt.c`)
    ```
    if (nr == p->buffers) return 0;
    WARN_ON_ONCE(!is_power_of_2(nr));
@@ -37,12 +39,13 @@
    shrink면: shrink_count++
    ```
    - `account_pipe_buffers()`는 `pipe.c`의 static 함수다. 같이 노출하거나 `pipe_adapt.c`에서 `atomic_long_add_return(new - old, &user->pipe_bufs)`로 같은 일을 한다. **계정 처리는 [3]만 한다.**
-4. [ ] **전체 슬롯 수 카운터** — 주 지표(예약 용량) 측정용
-   - debugfs `total_slots`(현재 합), `peak_total_slots`(최댓값)
-   - pipe 생성(`pipe_adapt_init`)에서 `+buffers`, resize에서 `±차이`, 해제에서 `-buffers`
-   - 해제 hook `pipe_adapt_free(pipe)`를 `free_pipe_info()`(L711)에 새로 넣는다 → README §6 파일 표에 추가해야 함
-5. [ ] resize 비용 카운터: `resize_ns_total` (resize마다 `ktime_get_ns()` 차이를 누적) → [2]의 cooldown 판단과 [5]의 오버헤드 분석에 사용
-6. [ ] §5 테스트 작성, smoke test에 추가 (김대준 님과 협의)
+4. [x] **전체 슬롯 수 카운터** — 주 지표(예약 용량) 측정용 (#15)
+   - debugfs `total_slots`(현재 합), `peak_total_slots`(최댓값). 단위는 slot
+   - `pipe_adapt_slots_add(long delta)`(`fs/pipe_adapt.c`)를 `fs/pipe.c`의 세 곳에서 부른다: `alloc_pipe_info()`에서 `+pipe_bufs`(soft limit으로 줄어든 뒤의 값), `pipe_resize_accounted_locked()`에서 성공 후 `±차이`, `free_pipe_info()`에서 `-buffers`
+   - 모든 pipe, 모든 경로를 센다: adaptive off, `user_set` pipe, F_SETPIPE_SZ, raw resize 포함. static key 밖이다 (#1)
+   - `peak_total_slots`는 읽기 전용이고 부팅 후 최댓값이다. 실험 구간별 최댓값이 필요하면 [5] sampler가 `total_slots`를 주기적으로 읽어 구하거나 게스트를 다시 부팅한다
+5. [x] resize 비용 카운터: `resize_ns_total` — 자동 resize 중 **실제로 크기가 바뀐 것만** `ktime_get_ns()` 차이를 누적한다 (#15, [2] 동의). `grow_count + shrink_count`와 조건이 같아서 나누면 1회 평균 비용이다. 실패·보류·수동·raw resize는 넣지 않는다
+6. [x] §5 테스트 작성: `tools/adapt/tests/pipe_resize.c` (`RESIZE_TEST` 접두어), 공용 runner·validator에 추가
 
 ---
 
@@ -54,6 +57,16 @@
 | `fs/pipe.c` | `free_pipe_info()` L711 | `pipe_adapt_free(pipe);` hook 1줄 |
 | `include/linux/pipe_fs_i.h` | | `pipe_resize_ring()` 선언 (필요하면 `account_pipe_buffers`도) |
 | `fs/pipe_adapt.c` | | `pipe_adapt_resize_locked()`, `pipe_adapt_free()`, 카운터 갱신 |
+
+#15에서 실제로 바꾼 파일:
+
+| 파일 | 내용 |
+|---|---|
+| `fs/pipe_adapt.c` | `pipe_adapt_slots_add()`, 카운터 3개와 debugfs 파일, `pipe_adapt_resize_locked()` 안의 시간 측정 |
+| `include/linux/pipe_adapt.h` | `pipe_adapt_slots_add()` 선언 |
+| `fs/pipe.c` | `pipe_adapt_slots_add()` 호출 3줄 (README §6 표에 추가) |
+| `tools/adapt/tests/pipe_resize.c` (신규) | [3] 게스트 테스트 |
+| `tools/adapt/run_qemu_test.sh`, `initramfs/init`, `validate_qemu_log.py` | 새 테스트 빌드·실행·판정 각 1–2줄 |
 
 ---
 
@@ -94,25 +107,32 @@ int pipe_adapt_resize_locked(struct pipe_inode_info *p, unsigned int nr_slots);
 
 resize는 성능 실험보다 **정확성 검증**이 중심이다.
 
-| 테스트 | 방법 | 통과 조건 |
-|---|---|---|
-| 데이터 무결성 | writer가 일련번호 스트림을 쓰고 reader가 검증. 오실레이터 정책 + window 1 ms로 resize를 강제로 계속 발생시킴. 수 분 실행 | 순서·내용 오류 0, `grow_count`·`shrink_count` > 0 |
-| 링이 감긴 상태에서 resize | `curbuf`가 끝 근처일 때 grow (head/tail 복사 경로) | 데이터 일치 |
-| EBUSY | 가득 찬 pipe에 작은 target | `-EBUSY`, `ebusy_count`+1, 상태 불변 |
-| F_SETPIPE_SZ 회귀 | vanilla와 같은 시나리오: 일반 사용자가 1 MiB 초과 → EPERM, 가득 찬 pipe를 축소 → EBUSY, 반환값 = 바이트 크기 | vanilla 커널과 결과 동일 |
-| 계정 일관성 | pipe 1000개 생성 → resize 반복 → 모두 close | `total_slots`가 시작값으로 돌아옴. 일반 사용자의 1 MiB pipe 생성 가능 여부가 vanilla와 같음 |
-| 동시성 | writer 4 + reader 4가 한 pipe에 접근 + 오실레이터 | lockdep·KASAN 경고 0 |
+| 테스트 | 방법 | 통과 조건 | 어디서 확인 |
+|---|---|---|---|
+| 데이터 무결성 | writer가 패턴 스트림(4 MiB, 크기가 불규칙한 write)을 쓰고 reader가 검증. 오실레이터 정책 + window 1 ms로 resize를 계속 발생시킴 | 내용 오류 0, resize 횟수 > 0, 끝난 뒤 `total_slots` 원래 값 | `pipe_resize` `oscillator-stream` (selftest) |
+| 링이 감긴 상태에서 resize | `curbuf`가 끝 근처이고 데이터가 감겨 있을 때 grow·shrink (head/tail 복사 경로) | 데이터 일치, `total_slots` 반영 | `fcntl-*-wrapped`, selftest는 `raw-*-wrapped`도 |
+| EBUSY | 점유보다 작은 target | `-EBUSY`, 크기·`total_slots` 불변 | `*-busy-unchanged`, `failed-resize-unchanged` |
+| 할당 실패 | selftest 실패 주입 뒤 자동 grow | `-ENOMEM`, `enomem_count`+1, 크기·`total_slots`·`resize_ns_total` 불변 | `failed-resize-unchanged` (selftest) |
+| F_SETPIPE_SZ 회귀 | 일반 사용자가 1 MiB 초과 → EPERM, 가득 찬 pipe를 축소 → EBUSY, 반환값 = 바이트 크기 | vanilla 커널과 결과 동일 | 공용 `pipe_common_smoke`, [4] `pipe_constraint` |
+| 계정 일관성 | adaptive off와 on 각각: pipe 1000개 생성 → 절반은 64 slot, 절반은 4 slot으로 F_SETPIPE_SZ → 모두 close | 단계마다 `total_slots`가 계산값과 같고 끝에 시작값으로 돌아옴. `peak_total_slots`는 최댓값 유지 | `off/…`, `on/…` 3개씩 |
+| soft limit 생성 | 일반 사용자가 `pipe-user-pages-soft`를 넘겨 2 slot pipe를 받음 | `total_slots`가 줄어든 크기로 셈 | `soft-limit-create` |
+| 부분 shrink | 8 page 점유 중 2 slot 요청 | 8 slot이 되고 `shrink_count`+1, `total_slots` 반영 | `partial-shrink-counted` (selftest) |
+| 동시성 | writer 4 + reader 4가 한 pipe로 256 B 레코드 16000개 + 오실레이터 | 모든 레코드가 정확히 한 번, 손상 0, lockdep·KASAN 경고 0 | `oscillator-4-writers-4-readers` (selftest) |
 
-**측정(실험)**: `resize_ns_total / (grow+shrink)`로 슬롯 수별(16→32, 256→512 등) resize 1회 비용을 표로 만들어 [2]에게 넘긴다. 진동 비용을 판단하는 근거가 된다.
+**측정(실험)**: `resize_ns_total / (grow+shrink)`로 resize 1회 비용을 표로 만들어 [2]에게 넘긴다. 진동 비용을 판단하는 근거가 된다.
+
+- 크기 쌍은 실험 범위(16–256 slot)에 맞춰 16↔32, 32↔64, 64↔128, 128↔256, 16↔256이다 (#15, [2] 동의). 처음 계획의 256→512는 범위 밖이라 뺐다.
+- `pipe_resize --selftest`가 쌍·방향마다 빈 pipe와 데이터가 찬 pipe로 200회씩 재서 `RESIZE_COST from,to,load,resizes,mean_ns,median_ns` 줄을 출력한다.
+- **숫자는 KVM에서 `bash tools/adapt/run_qemu_test.sh --perf --selftest`로 잰 것만 쓴다.** merge 테스트의 TCG 게스트는 clocksource가 refined-jiffies(1 ms 단위)라서 resize 1회가 대부분 0 ns로 나온다. 테스트는 clocksource 이름을 같이 출력하고 jiffies면 경고를 붙인다. [1]의 대기 시간 신호(`full_wait_ns` 등)도 같은 시계를 쓰므로 TCG 로그의 ns 값은 성능 판단에 쓰지 않는다.
 
 ---
 
 ## 6. 완료 기준
 
-- [ ] `pipe_set_size()` 분리 후 F_SETPIPE_SZ 회귀 테스트가 vanilla와 동일
-- [ ] §5 정확성 테스트 전부 통과, smoke test에 포함
-- [ ] debugfs 카운터 7종이 동작
-- [ ] resize 비용 표를 [2]·[5]에 전달
+- [x] `pipe_set_size()` 분리 후 F_SETPIPE_SZ 회귀 테스트가 vanilla와 동일 (PR #7)
+- [x] §5 정확성 테스트 전부 통과, 공용 runner에 포함
+- [x] debugfs 카운터 7종이 동작
+- [ ] resize 비용 표를 [2]·[5]에 전달 (KVM 측정 후)
 
 ---
 
@@ -126,6 +146,10 @@ resize는 성능 실험보다 **정확성 검증**이 중심이다.
 
 ## 8. 다른 담당과 합의할 것
 
-- [1]: `pipe_adapt_init()` 안의 `total_slots` 갱신 코드 위치
-- [4]: `account_pipe_buffers`와 `too_many_*` 노출 방식. 둘 다 `pipe.c`의 static이라 같은 방식으로 정한다
-- 팀: README §6 파일 표에 `free_pipe_info()` hook 추가
+| 상대 | 내용 | 상태 |
+|---|---|---|
+| [1] | `total_slots` 갱신 위치 | #2에서 합의: [1]의 hook 안이 아니라 `fs/pipe.c`에서 hook 옆에 따로 호출. helper 이름 `pipe_adapt_slots_add()`는 #15 제안대로 구현, 리뷰에서 확정 |
+| [2] | `resize_ns_total` 범위, 비용 표의 크기 쌍 | 합의 (#15) |
+| [4] | `account_pipe_buffers`와 `too_many_*` 노출 방식 | PR #7에서 해결: 노출하지 않고 `fs/pipe.c`의 `pipe_resize_accounted_locked()`가 회계를 맡음 |
+| [4] | `peak_total_slots` 리셋, 테스트 추가 방식 | 리셋은 넣지 않음(README §7 읽기 전용 유지). 테스트는 `RESIZE_TEST` 접두어 + validator 한 줄. 리뷰에서 확정 |
+| 팀 | README §6 파일 표 | `pipe_adapt_slots_add()` 호출 3줄을 추가함 |

@@ -14,17 +14,23 @@ for mode in off on; do
     /bin/pipe_common_smoke "$mode" || failed=1
 done
 echo 0 >/proc/sys/fs/pipe-adaptive
+resize_mode=
 case " $($BB cat /proc/cmdline) " in
-    *" adapt.selftest=1 "*) /bin/pipe_constraint || failed=1 ;;
+    *" adapt.selftest=1 "*) /bin/pipe_constraint || failed=1
+        resize_mode=--selftest ;;
     *) /bin/pipe_constraint --expect-no-selftest || failed=1 ;;
 esac
 /bin/pipe_policy_smoke || failed=1
+/bin/pipe_resize $resize_mode || failed=1
 if [ "$failed" = 0 ]; then
     echo 'ADAPT_TEST_RESULT: PASS'
 else
     echo 'ADAPT_TEST_RESULT: FAIL'
 fi
 $BB sync
+# reboot -f drops whatever is still queued in the serial tty. A fast (perf)
+# guest finishes the tests before the console has sent their last lines.
+$BB sleep 1
 # This minimal guest has no ACPI. Reboot with QEMU -no-reboot exits reliably.
 $BB reboot -f
 while :; do $BB sleep 1; done

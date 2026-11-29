@@ -35,6 +35,17 @@ The constraint suite checks normal-kernel absence of test interfaces or the full
 selftest bounds/UID accounting/fault/concurrency/lifecycle suite. It verifies the
 shared allowed/resize contract and real read/write tick path using the oscillator.
 
+The resize suite (`pipe_resize`, `RESIZE_TEST` lines) checks that debugfs
+`total_slots` follows creation, F_SETPIPE_SZ and release of 1000 pipes with
+adaptive off and on, a soft-limited 2-slot pipe, resizes of a wrapped ring, and
+that `resize_ns_total` moves only with automatic resizes. Selftest builds add
+raw/automatic/partial/failed resizes, oscillator data-integrity runs (one
+writer, then four writers and four readers) and a `RESIZE_COST` table. The cost
+numbers are valid only from `--perf --selftest` under KVM: the TCG merge guest
+uses the 1 ms refined-jiffies clocksource. On a high-resolution clocksource
+(tsc, kvm-clock) every successful automatic resize must add to
+`resize_ns_total`; on a jiffies-based one 0 ns is accepted.
+
 Both guest exit status and host log validation must succeed. Every named off/on
 result must appear exactly once, constraint results must be complete/contiguous,
 both final verdicts must be present, and kernel/duplicate-sysctl warnings fail.
