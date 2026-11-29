@@ -9,6 +9,11 @@
  * - resizing a wrapped ring keeps the data, a refused shrink changes nothing
  * - resize_ns_total moves only when grow_count + shrink_count moves
  *
+ * Whether an automatic resize must also add time depends on the clock: on a
+ * high-resolution clocksource (tsc, kvm-clock) every successful one has to,
+ * so a kernel that stopped updating resize_ns_total fails. A jiffies-based
+ * clocksource (the TCG merge guest) may measure 0 ns and is not held to it.
+ *
  * Selftest builds (--selftest) add:
  * - raw and automatic resizes, a partial shrink and an injected allocation
  *   failure against total_slots and resize_ns_total
@@ -53,6 +58,7 @@
 #define OSCILLATOR "99"
 
 static int failures;
+static int coarse_clock;	/* jiffies-based clocksource: 0 ns is possible */
 
 static void verdict(int ok, const char *name)
 {
@@ -140,6 +146,14 @@ static long long total(void)
 static long long resizes(void)
 {
 	return counter("grow_count") + counter("shrink_count");
+}
+
+/* Did successful automatic resizes add time since @before, as they must? */
+static int timed_since(long long before)
+{
+	long long now = counter("resize_ns_total");
+
+	return coarse_clock ? now >= before : now > before;
 }
 
 static int slots(int fd)
@@ -470,6 +484,7 @@ static void test_auto_stream(const char *grow, const char *shrink,
 	STEP(ok, t1 == t0 || n1 > n0);
 	if (must_resize) {
 		STEP(ok, n1 > n0);
+		STEP(ok, coarse_clock || t1 > t0);
 		/* below one second each, even on a slow debug guest */
 		STEP(ok, n1 == n0 || (t1 - t0) / (n1 - n0) < 1000000000LL);
 	}
@@ -511,12 +526,12 @@ static void test_raw_and_apply(void)
 	STEP(ok, request(p[1], APPLY_IOCTL, 128) == 0);
 	STEP(ok, slots(p[0]) == 128 && total() == base + 128);
 	STEP(ok, counter("grow_count") == grow + 1);
-	STEP(ok, counter("resize_ns_total") >= ns);
+	STEP(ok, timed_since(ns));
 	ns = counter("resize_ns_total");
 	STEP(ok, request(p[1], APPLY_IOCTL, 32) == 0);
 	STEP(ok, slots(p[0]) == 32 && total() == base + 32);
 	STEP(ok, counter("shrink_count") == shrink + 1);
-	STEP(ok, counter("resize_ns_total") >= ns);
+	STEP(ok, timed_since(ns));
 	verdict(ok, "apply-counted");
 
 	/* partial shrink: 8 pages in use, 2 slots requested, 8 granted */
@@ -526,7 +541,7 @@ static void test_raw_and_apply(void)
 	STEP(ok, request(p[1], APPLY_IOCTL, 2) == 0);
 	STEP(ok, slots(p[0]) == 8 && total() == base + 8);
 	STEP(ok, counter("shrink_count") == shrink + 2);
-	STEP(ok, counter("resize_ns_total") >= ns);
+	STEP(ok, timed_since(ns));
 	verdict(ok, "partial-shrink-counted");
 
 	/* failures leave the pipe, total_slots and the cost untouched */
@@ -687,6 +702,8 @@ static int cost_one(unsigned int from, unsigned int to, int loaded)
 	close(p[0]);
 	close(p[1]);
 	STEP(ok, total() == base);
+	/* 200 real resizes: only a clock in jiffies steps can add up to 0 */
+	STEP(ok, coarse_clock || sum > 0);
 	if (!ok)
 		return 0;
 	qsort(sample, COST_ROUNDS, sizeof(sample[0]), cmp_ll);
@@ -727,7 +744,7 @@ static void test_cost_table(void)
 	STEP(ok, put("pipe-adaptive-shrink", "0") == 0);
 	clock_name(clock, sizeof(clock));
 	printf("# RESIZE_COST clocksource=%s%s\n", clock,
-	       strstr(clock, "jiffies") ? " (too coarse, do not use)" : "");
+	       coarse_clock ? " (too coarse, do not use)" : "");
 	printf("# RESIZE_COST from,to,load,resizes,mean_ns,median_ns\n");
 	for (i = 0; ok && i < ARRAY_SIZE(pair); i++) {
 		for (loaded = 0; loaded < 2; loaded++) {
@@ -743,9 +760,12 @@ int main(int argc, char **argv)
 {
 	struct rlimit files = { 4 * NPIPES, 4 * NPIPES };
 	char old_min[16] = "2", old_max[16] = "256", old_win[16] = "100";
+	char clock[64];
 	int selftest = argc > 1 && !strcmp(argv[1], "--selftest");
 
 	setvbuf(stdout, NULL, _IOLBF, 0);
+	clock_name(clock, sizeof(clock));
+	coarse_clock = strstr(clock, "jiffies") != NULL;
 	get("pipe-adaptive-min-slots", old_min, sizeof(old_min));
 	get("pipe-adaptive-max-slots", old_max, sizeof(old_max));
 	get("pipe-adaptive-window-ms", old_win, sizeof(old_win));
