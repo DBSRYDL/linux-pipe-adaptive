@@ -8,8 +8,10 @@
 extract refuses a log that is incomplete: a missing BENCH_DONE, a failed run,
 a row with the wrong number of fields, fewer rows than the plan promised, or a
 kernel warning. summary reports the median and IQR over the repetitions of
-each (config, workload, variant, pin) and compares every config with --ref
-measured in the same files.
+each (kernel, config, workload, variant, pin) and compares every config with
+--ref measured on the same kernel. The kernel is the CSV's
+kernel_source_commit line, so a vanilla baseline and a main baseline given
+together stay apart and a policy file is matched to its own kernel's baseline.
 """
 import argparse
 import csv
@@ -69,11 +71,24 @@ def write_csv(path, header, rows, meta):
         out.writerows(rows)
 
 
+def kernel_of(meta):
+    """Identity of the measured kernel, from a CSV's comment lines."""
+    kernel = (meta.get('kernel_source_commit') or meta.get('kernel_commit')
+              or 'unknown')
+    # a TCG file is not a measurement and must never serve as a reference
+    return kernel if meta.get('accel', 'kvm') == 'kvm' else kernel + '-tcg'
+
+
 def load(paths):
     rows = []
     for path in paths:
         with open(path, newline='') as f:
-            rows += list(csv.DictReader(l for l in f if not l.startswith('#')))
+            lines = f.read().splitlines()
+        meta = dict(l[2:].split('=', 1) for l in lines
+                    if l.startswith('# ') and '=' in l)
+        kernel = kernel_of(meta)
+        for row in csv.DictReader(l for l in lines if not l.startswith('#')):
+            rows.append(dict(row, kernel=kernel))
     return rows
 
 
@@ -85,15 +100,21 @@ def iqr(values):
 
 
 def summarize(rows, ref='fixed1m'):
-    """One dict per (config, workload, variant, pin), in first-seen order."""
+    """One dict per (kernel, config, workload, variant, pin), first-seen order.
+
+    Rows of different kernels are never pooled, and a config is compared only
+    with the reference measured on its own kernel.
+    """
+    gkey = ('kernel',) + KEY
     groups = {}
     for row in rows:
-        groups.setdefault(tuple(row[k] for k in KEY), []).append(row)
+        row.setdefault('kernel', 'unknown')
+        groups.setdefault(tuple(row[k] for k in gkey), []).append(row)
     out = []
     for key, reps in groups.items():
         num = lambda name: [float(r[name]) for r in reps]
         med = lambda name: statistics.median(num(name))
-        item = dict(zip(KEY, key), reps=len(reps))
+        item = dict(zip(gkey, key), reps=len(reps))
         item['mbps'] = med('throughput_MBps')
         item['mbps_iqr'] = iqr(num('throughput_MBps'))
         for short, name in (('p50', 'rtt_p50_us'), ('p99', 'rtt_p99_us'),
@@ -104,9 +125,10 @@ def summarize(rows, ref='fixed1m'):
                             ('ebusy', 'ebusy'), ('denied', 'denied')):
             item[short] = med(name)
         out.append(item)
-    base = {tuple(i[k] for k in KEY[1:]): i for i in out if i['config'] == ref}
+    same = lambda i: (i['kernel'],) + tuple(i[k] for k in KEY[1:])
+    base = {same(i): i for i in out if i['config'] == ref}
     for item in out:
-        b = base.get(tuple(item[k] for k in KEY[1:]))
+        b = base.get(same(item))
         item['mbps_pct'] = (100 * item['mbps'] / b['mbps']
                             if b and b['mbps'] else None)
         item['p99_pct'] = (100 * item['p99'] / b['p99']
@@ -118,16 +140,17 @@ def summarize(rows, ref='fixed1m'):
 
 def table(items, ref, x=None):
     pct = lambda v: '-' if v is None else f'{v:.0f}%'
-    lines = [f'| config | workload | variant | pin | n | MiB/s (IQR) | vs {ref}'
-             f' | p50 us | p99 us | p99 vs {ref} | reserved avg | vs {ref}'
-             ' | peak | end | grow | shrink | ebusy | denied |',
-             '|' + '---|' * 18]
+    lines = [f'| kernel | config | workload | variant | pin | n | MiB/s (IQR)'
+             f' | vs {ref} | p50 us | p99 us | p99 vs {ref} | reserved avg'
+             f' | vs {ref} | peak | end | grow | shrink | ebusy | denied |',
+             '|' + '---|' * 19]
     for i in items:
         mark = ''
         if x is not None and i['mbps_pct'] is not None and i['config'] != ref:
             mark = ' ok' if i['mbps_pct'] >= x else ' low'
         lines.append(
-            f"| {i['config']} | {i['workload']} | {i['variant']} | {i['pin']}"
+            f"| {i['kernel']} | {i['config']} | {i['workload']}"
+            f" | {i['variant']} | {i['pin']}"
             f" | {i['reps']} | {i['mbps']:.1f} ({i['mbps_iqr']:.1f})"
             f" | {pct(i['mbps_pct'])}{mark} | {i['p50']:.1f} | {i['p99']:.1f}"
             f" | {pct(i['p99_pct'])} | {i['res_avg']:.0f}"
@@ -161,7 +184,13 @@ def main(argv):
         write_csv(args.out, header, rows, meta)
         print(f'BENCH_RESULT: OK ({len(rows)} rows -> {args.out})')
     else:
-        print(table(summarize(load(args.csv), args.ref), args.ref, args.x))
+        items = summarize(load(args.csv), args.ref)
+        print(table(items, args.ref, args.x))
+        lone = sorted({i['kernel'] for i in items} -
+                      {i['kernel'] for i in items if i['config'] == args.ref})
+        if lone:
+            print(f"note: no {args.ref} rows for kernel {', '.join(lone)}; "
+                  'its comparisons are blank', file=sys.stderr)
 
 
 if __name__ == '__main__':

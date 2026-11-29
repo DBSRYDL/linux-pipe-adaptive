@@ -119,7 +119,9 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 python3 tools/adapt/bench/analyze.py summary results/baseline-*.csv results/policy-2-1-*.csv --x 90
 ```
 
-(config, workload, variant, pin)마다 처리량 중앙값과 IQR, `fixed1m` 대비 처리량·p99·예약 용량 비율을 표로 낸다. `--x 90`은 `fixed1m` 처리량의 90% 이상인 config에 `ok`, 아니면 `low`를 붙인다 (README §0의 X, handoff 2 §5-2의 선별 규칙). 비교할 `fixed1m` 행은 같은 워크로드·variant·pin으로 같이 넣은 CSV에서 찾는다.
+(kernel, config, workload, variant, pin)마다 처리량 중앙값과 IQR, `fixed1m` 대비 처리량·p99·예약 용량 비율을 표로 낸다. `--x 90`은 `fixed1m` 처리량의 90% 이상인 config에 `ok`, 아니면 `low`를 붙인다 (README §0의 X, handoff 2 §5-2의 선별 규칙).
+
+비교할 `fixed1m` 행은 **같은 커널**에서 잰 같은 워크로드·variant·pin에서만 찾는다. 커널은 CSV의 `kernel_source_commit` 줄로 구분하므로, 위처럼 `baseline-*.csv`에 main과 vanilla가 같이 걸려도 두 baseline이 섞이지 않고 조건쌍 결과는 자기 커널의 baseline과 비교된다. 그 커널의 `fixed1m`이 없으면 비율 칸을 비우고 알려 준다. TCG로 만든 CSV는 커널 이름에 `-tcg`가 붙어 KVM 결과의 기준으로 쓰이지 않는다.
 
 `extract`는 로그가 온전하지 않으면 CSV를 만들지 않는다: `BENCH_DONE`이 없거나, 실패한 실행이 있거나, 필드 수가 다른 줄이 있거나, plan이 약속한 줄 수와 다르거나, 커널 경고가 있을 때.
 

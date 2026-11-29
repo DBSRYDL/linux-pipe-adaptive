@@ -3,6 +3,7 @@
 """Host-side checks for the [5] plan generator and result parser."""
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 
 BENCH = Path(__file__).resolve().parents[1] / 'bench'
@@ -79,6 +80,20 @@ class PlanTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             build('baseline', '--only', 'W9')
 
+    def test_result_name_uses_resolved_pair(self):
+        def name(*argv):
+            args = plan.parser().parse_args(list(argv))
+            lines, _ = plan.build(args)
+            return plan.result_name(args), lines
+        # --shrink defaults to 1: the file must say so (PR #19 review)
+        stem, lines = name('pair', '--grow', '2')
+        self.assertEqual(stem, 'policy-2-1')
+        self.assertTrue(any('--config adaptive-G2-S1' in l for l in lines))
+        self.assertEqual(name('pair', '--shrink', '3', '--grow', '4')[0],
+                         'policy-4-3')
+        self.assertEqual(name('baseline', '--only', 'W1')[0], 'baseline')
+        self.assertEqual(name('smoke')[0], 'smoke')
+
 
 class ExtractTest(unittest.TestCase):
     def test_complete(self):
@@ -118,6 +133,58 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual((pair['res_pct'], pair['p99_pct']), (25, 125))
         table = analyze.table(items, 'fixed1m', x=85)
         self.assertIn('| 86% ok |', table)
+
+    def write(self, directory, name, meta, rows):
+        path = Path(directory) / name
+        path.write_text(''.join(f'# {k}={v}\n' for k, v in meta.items()) +
+                        HEADER + '\n' + '\n'.join(rows) + '\n')
+        return str(path)
+
+    def test_kernels_are_not_pooled(self):
+        """PR #19 review: main 200, vanilla 100, main adaptive 160 MiB/s.
+
+        Pooling both baselines gave a 150 MiB/s reference and "107% ok" at
+        --x 90. Against main's own baseline the pair is at 80%.
+        """
+        main = {'kernel_commit': 'aaaa111', 'kernel_source_commit': 'kkkk111',
+                'accel': 'kvm'}
+        # a later tools-only commit: new HEAD, same kernel source
+        later = dict(main, kernel_commit='bbbb222')
+        vanilla = {'kernel_commit': '6a0d8f9', 'accel': 'kvm',
+                   'kernel_source_commit': '6a0d8f9'}
+        with tempfile.TemporaryDirectory() as d:
+            files = [
+                self.write(d, 'baseline-aaaa111.csv', main,
+                           [row('fixed1m', i, 200.0, 256) for i in (1, 2)]),
+                self.write(d, 'baseline-6a0d8f9.csv', vanilla,
+                           [row('fixed1m', i, 100.0, 256) for i in (1, 2)]),
+                self.write(d, 'policy-2-1-bbbb222.csv', later,
+                           [row('adaptive-G2-S1', i, 160.0, 64)
+                            for i in (1, 2)])]
+            items = analyze.summarize(analyze.load(files))
+        by = {(i['kernel'], i['config']): i for i in items}
+        self.assertEqual(len(items), 3)
+        self.assertEqual(by['kkkk111', 'fixed1m']['mbps'], 200)
+        self.assertEqual(by['6a0d8f9', 'fixed1m']['mbps'], 100)
+        self.assertEqual(by['kkkk111', 'adaptive-G2-S1']['mbps_pct'], 80)
+        self.assertIn('| 80% low |', analyze.table(items, 'fixed1m', x=90))
+
+    def test_no_reference_on_the_same_kernel(self):
+        vanilla = {'kernel_source_commit': '6a0d8f9', 'accel': 'kvm'}
+        other = {'kernel_source_commit': 'kkkk111', 'accel': 'kvm'}
+        tcg = dict(other, accel='tcg')
+        with tempfile.TemporaryDirectory() as d:
+            files = [
+                self.write(d, 'a.csv', vanilla, [row('fixed1m', 1, 100.0)]),
+                self.write(d, 'b.csv', tcg, [row('fixed1m', 1, 500.0)]),
+                self.write(d, 'c.csv', other,
+                           [row('adaptive-G2-S1', 1, 160.0)])]
+            items = analyze.summarize(analyze.load(files))
+        pair = [i for i in items if i['config'] == 'adaptive-G2-S1'][0]
+        # neither the vanilla nor the TCG baseline is its reference
+        self.assertIsNone(pair['mbps_pct'])
+        self.assertEqual({i['kernel'] for i in items},
+                         {'6a0d8f9', 'kkkk111-tcg', 'kkkk111'})
 
 
 if __name__ == '__main__':

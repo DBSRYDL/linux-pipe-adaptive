@@ -125,13 +125,8 @@ if [ "$ACCEL" = kvm ]; then
 fi
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-NAME=$PRESET
-for ((i = 0; i < ${#PLAN_ARGS[@]}; i++)); do
-    case "${PLAN_ARGS[i]}" in
-        --grow) NAME=policy-${PLAN_ARGS[i + 1]} ;;
-        --shrink) NAME=$NAME-${PLAN_ARGS[i + 1]} ;;
-    esac
-done
+# The planner resolves defaults and option order: pair --grow 2 is G2-S1.
+NAME=$(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --name)
 LOG=$ROOT/tools/adapt/logs/bench-$NAME-$COMMIT-$STAMP.log
 OUT=$BENCH/results/$NAME-$COMMIT.csv
 [ "$ACCEL" = kvm ] || OUT=$BENCH/results/$NAME-$COMMIT-tcg.csv

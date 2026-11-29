@@ -14,7 +14,6 @@ Presets:
     smoke     a few tiny runs of everything; functional check only
 """
 import argparse
-import sys
 
 PREFIX = 'BENCH_ROW,'
 TAR = '/bin/busybox tar cf - -C /tmp tree -- /bin/busybox gzip -c'
@@ -87,6 +86,13 @@ def configs(args):
     return fixed + ([pair] if pair else [])
 
 
+def result_name(args):
+    """File name stem of the result, from the values the plan really uses."""
+    if args.preset == 'pair':
+        return f'policy-{args.grow}-{args.shrink}'
+    return args.preset
+
+
 def build(args):
     """Return (plan lines, number of CSV rows the plan must produce)."""
     if args.preset == 'smoke':
@@ -149,12 +155,17 @@ def parser():
                    help='kernel without pipe-adaptive sysctls (vanilla)')
     p.add_argument('--rows', action='store_true',
                    help='print only the expected number of CSV rows')
+    p.add_argument('--name', action='store_true',
+                   help='print only the result file name stem')
     return p
 
 
 if __name__ == '__main__':
-    plan, expected = build(parser().parse_args())
-    if '--rows' in sys.argv:
+    options = parser().parse_args()
+    plan, expected = build(options)
+    if options.name:
+        print(result_name(options))
+    elif options.rows:
         print(expected)
     else:
         print('\n'.join(plan))
