@@ -11,7 +11,8 @@ def validate(text, selftest):
            r'INFO: trying to register|DEBUG_LOCKS_WARN_ON|invalid opcode|'
            r'sysctl duplicate entry|possible circular locking')
     if re.search(bad, text) or re.search(
-            r'^(?:not ok |ADAPT_TEST FAIL|POLICY_TEST FAIL)', text, re.M):
+            r'^(?:not ok |ADAPT_TEST FAIL|POLICY_TEST FAIL|RESIZE_TEST FAIL)',
+            text, re.M):
         raise ValueError('test failure or kernel warning')
     if not re.search(r'smp: Brought up .*\b4 CPUs\b', text):
         raise ValueError('guest did not bring up four CPUs')
@@ -31,7 +32,7 @@ def validate(text, selftest):
     if list(map(int, tap)) != list(range(1, count + 1)):
         raise ValueError('constraint sequence incomplete')
     for marker in ['CONSTRAINT_TEST_RESULT: PASS', 'POLICY_TEST_RESULT: PASS',
-                   'ADAPT_TEST_RESULT: PASS']:
+                   'RESIZE_TEST_RESULT: PASS', 'ADAPT_TEST_RESULT: PASS']:
         if len(re.findall(r'^' + re.escape(marker) + r'\s*$', text, re.M)) != 1:
             raise ValueError('final verdict missing or duplicated')
     return count
