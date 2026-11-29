@@ -154,3 +154,6 @@ x509.genkey
 /tools/adapt/logs/
 /tools/adapt/__pycache__/
 /tools/adapt/tests/__pycache__/
+# [5] functional (TCG) results are never measurements
+/tools/adapt/bench/results/*-tcg.csv
+/tools/adapt/bench/__pycache__/
