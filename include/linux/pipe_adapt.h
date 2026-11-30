@@ -78,6 +78,21 @@ enum pipe_adapt_event {
  *                 manual F_SETPIPE_SZ (global grow/shrink_count: auto only)
  * @occ_max_life:  slots [max]; same points as @occ_max, never reset
  * @t_created:     [time]; pipe_adapt_init()
+ *
+ * Time signals for G3/G4 (#3), also EXPERIMENTAL. A state is sampled at
+ * the read end, the write end, every wait begin and note_resize(); time
+ * between two samples goes to the state seen at the earlier one, so the
+ * error is at most the copy inside one locked call. ktime_get_ns() is read
+ * only when the sampled state changes (wait begin reuses its own stamp).
+ * Counting starts at the pipe's first sample and pauses while off (#1).
+ * Use pipe_adapt_time_signals() to include the still-open interval.
+ * @empty_ns:      ns [cum]; time with nrbufs == 0
+ * @below_half_ns: ns [cum]; time with nrbufs * 2 < buffers (slots, so the
+ *                 line moves with the capacity; empty counts as below)
+ * @t_state:       internal: ktime of the last state change, 0 = none yet
+ * @ts_on:         internal: pa_enabled_at (0->1 switch) when @t_state was
+ *                 taken; an interval from an earlier on period is dropped
+ * @state:         internal: PA_TS_* bits sampled at @t_state
  */
 struct pipe_adapt_stats {
 	u64 bytes_in, bytes_out;
@@ -100,7 +115,18 @@ struct pipe_adapt_stats {
 	u32 resizes;
 	u32 occ_max_life;
 	unsigned long t_created;
+
+	/* EXPERIMENTAL time signals (#3) */
+	u64 empty_ns;
+	u64 below_half_ns;
+	u64 t_state;
+	unsigned long ts_on;
+	u8 state;
 };
+
+/* struct pipe_adapt_stats.state bits */
+#define PA_TS_EMPTY		1U	/* nrbufs == 0 */
+#define PA_TS_BELOW_HALF	2U	/* nrbufs * 2 < buffers */
 
 /*
  * [2] owns: the cumulative fields of struct pipe_adapt_stats at the last
@@ -205,6 +231,17 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
  * the debug dump. Not gated by pipe_adapt_key. No lock needed: last reference.
  */
 void pipe_adapt_release(struct pipe_inode_info *p);
+
+/*
+ * [1] G3/G4 time signals up to @now, open interval included (#3). The
+ * state flags are the ones sampled at the last hook. Pure: nothing is
+ * changed, so [2] can call it once per decision and keep the values in
+ * its snap. @now = 0 reads the clock only if an interval is open.
+ * Caller holds pipe->mutex.
+ */
+void pipe_adapt_time_signals(struct pipe_inode_info *p, u64 now,
+			     u64 *empty_ns, u64 *below_half_ns,
+			     bool *empty_now, bool *below_half_now);
 
 /*
  * [3] reserved capacity of all pipes in slots: debugfs total_slots and

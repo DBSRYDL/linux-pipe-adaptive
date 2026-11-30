@@ -48,7 +48,9 @@ pipe_write / pipe_read ──▶ [1 신호 수집] ──stats──▶ [2 정�
 - [x] experimental 필드 12개 (#3), 전역 합계 debugfs `signal/` (per-cpu)
 - [x] **off일 때 비용 0 (#1, #9)** — `record`, `wait_begin/end`, `tick` 모두 static key inline wrapper. key는 `pipe_adapt_sysctl()`이 `enabled` 변경 시 전환한다 (§4-1). tick 안의 `READ_ONCE` fast path([4], PR #7)는 그대로 둔다.
 - [ ] 검증용 덤프 — `fs.pipe-adaptive-debug`, 컬럼 표, `pipe_adapt_release()`는 구현됨. `free_pipe_info()` hook 연결 완료 (#2). #4 합의에 따라 `user_set` 컬럼 추가(v2). `fs.pipe-adaptive-debug`(0–2)는 PR #12([2])가 공용 테이블에 등록했으므로 [1]은 `config.debug >= 1`일 때 dump만 한다 (§4-2).
-- [ ] **G3·G4 시간 신호 `empty_ns`, `below_half_ns` (#3 제안, 11/25(수) 18:00까지 이견 없으면 확정)** — `ktime_get_ns()`를 상태 전환 시에만 읽음. 측정 지점은 read/write 끝과 `wait_begin()`, resize 시 `note_resize()`에서 구간을 끊음. [2]용 helper `pipe_adapt_time_signals()`(누적값 + 현재 상태). dump v+1
+- [x] **G3·G4 시간 신호 `empty_ns`, `below_half_ns` (#3 합의)** — `ktime_get_ns()`를 상태 전환 시에만 읽음. 측정 지점은 read/write 끝과 `wait_begin()`(자기 시각을 재사용), resize 시 `note_resize()`에서 새 크기 기준으로 다시 판정. [2]용 helper `pipe_adapt_time_signals()`(열린 구간까지 더한 누적값 + 현재 상태, 상태를 바꾸지 않음). off→on 전에 열린 구간은 버림(`ts_on`, #9와 같은 기준). dump v3, debugfs `signal/empty_ns`·`below_half_ns`
+  - [ ] [2]의 연결(`snap` 2개, `pa_decide()`에서 delta, idle 구간 빼기)은 #3에서 [2] 확인 뒤 별도 커밋
+  - 후속: W4 ping-pong은 메시지마다 empty↔non-empty가 바뀌어 pipe당 메시지마다 `ktime_get_ns()`를 2번 더 읽는다. `wait_end()` 시각을 같은 락 구간의 read 끝에서 재사용하는 최적화는 2차 KVM hook 비용 결과(#23 B-4)를 본 뒤 검토
 - `t_last_decide`·`last_active`는 `pipe_adapt_init()`에서 초기화하지 않는다. PR #12가 `t_last_decide == 0`을 "새 pipe의 첫 window" 표시로 쓴다 (PR #12 리뷰).
 - [x] README 수정 ([1] 구현 PR에 포함) — §6 "`pipe_adapt.c` 밖에서 허용되는 수정" 표에 `fs/pipe.c` `free_pipe_info()` 해제 hook 줄 추가 (#2), §2 off 동작 문구 수정 (#1, §4-1)
 
@@ -119,6 +121,7 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 | experimental 12개 (#3) | | `nb_partial`, `empty_eagain`, `write_calls`, `read_calls`, `full_rewaits`, `occ_sum`, `occ_samples`, `merges`, `max_waiting_writers`, `resizes`, `occ_max_life`, `t_created` | 단위·기록 위치·누적/구간은 `include/linux/pipe_adapt.h` kerneldoc |
 | `last_full` | jiffies | 마지막 full 대기 진입 | 시각 |
 | `last_active` | jiffies | 마지막 read/write | 시각 |
+| `empty_ns` / `below_half_ns` | ns | pipe가 비어 있던 시간 / 점유가 절반 미만(`nrbufs * 2 < buffers`, slot 기준)이던 시간. G3·G4용 (#3). 열린 구간은 `pipe_adapt_time_signals()`로 더해서 읽는다 | 누적 |
 
 **계약**
 - 누적 필드는 절대 리셋하지 않는다. 구간 값은 [2]가 `snap`과의 차이로 계산한다.
@@ -159,7 +162,8 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 **해제 dump 컬럼 (debug ≥ 1)**
 - 컬럼은 `fs/pipe_adapt.c`의 `pa_dump_cols[]` 표 **한 곳**에서만 정의한다. dump 줄과 debugfs `dump_columns`(CSV 헤더)가 모두 이 표에서 생성된다.
 - 컬럼을 바꾸면 `PA_DUMP_VERSION`을 올린다 (debugfs `dump_version`, dump 첫 컬럼 `v`).
-- **v2**: 메타 `v,pipe_id,life_ms,buffers,user_set` → README §4 핵심 필드(구조체 순서) → #3 experimental 필드(#3 표 순서). `user_set`은 `F_SETPIPE_SZ`로 크기를 정한 pipe를 분석에서 걸러내기 위한 것이다 ([5]).
+- **v3**: 메타 `v,pipe_id,life_ms,buffers,user_set` → README §4 핵심 필드(구조체 순서) → #3 experimental 필드(#3 표 순서) → 시간 신호 `empty_ns,below_half_ns`(해제 시점까지 열린 구간을 닫은 값). `user_set`은 `F_SETPIPE_SZ`로 크기를 정한 pipe를 분석에서 걸러내기 위한 것이다 ([5]).
+- v2 → v3: 끝에 `empty_ns`, `below_half_ns` 두 컬럼만 추가했다. `tools/`에 dump를 읽는 코드는 없다.
 
 `last_full`, `last_active`, `t_created`는 pipe 해제 시점 기준 경과 ms다. 기록이 없는 `last_full`과 `last_active`는 `-1`이다.
 

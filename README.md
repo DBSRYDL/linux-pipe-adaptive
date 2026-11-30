@@ -84,8 +84,9 @@ pipe_write / pipe_read
 | 최대 점유 슬롯 | `occ_max` | write 후 `nrbufs` 비교. tick이 판단 뒤 현재 `nrbufs`로 리셋 (window 시작 점유 포함) |
 | 마지막 full 시각 | `last_full` | full 대기 진입 시 (jiffies) |
 | 마지막 활동 시각 | `last_active` | read/write 끝 (jiffies) — idle 판정용 |
+| 비어 있던 시간 · 절반 미만이던 시간 | `empty_ns`, `below_half_ns` | read/write 끝, 대기 시작, resize에서 상태(`nrbufs == 0`, `nrbufs * 2 < buffers`)가 바뀔 때만 `ktime_get_ns()` (G3·G4용, #3) |
 
-- 대기 시간은 `ktime_get_ns()`로 잰다. 대기 경로에서만 호출하므로 비대기 hot path 비용은 없다.
+- 대기 시간은 `ktime_get_ns()`로 잰다. 대기 경로와, 시간 신호의 상태가 바뀔 때만 호출한다. 상태가 그대로인 read/write에서는 `nrbufs` 비교만 한다.
 - 모든 값은 **누적만**, 리셋하지 않는다. 구간 값은 [2]가 snapshot과의 delta로 계산.
 
 ---
