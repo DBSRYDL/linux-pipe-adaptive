@@ -16,6 +16,11 @@ Presets:
 import argparse
 
 PREFIX = 'BENCH_ROW,'
+# Bump when a workload's definition changes, so that results measured with
+# different definitions are never compared (analyze.py keeps them apart).
+#   1  first run (2026-11-30): 1 MiB reads, W5 one pipe after the other
+#   2  64 KiB reads (W1-W3, W5), W5 bursts in groups of 250 pipes
+WORKLOADS = 2
 TAR = '/bin/busybox tar cf - -C /tmp tree -- /bin/busybox gzip -c'
 SORT = '/bin/busybox cat /tmp/big.txt -- /bin/busybox sort'
 
@@ -35,8 +40,11 @@ def workloads(scale):
     count = max(int(200000 * scale), 2000)
     pipes = max(int(1000 * scale), 20)
     active_ms = max(int(3000 * scale), 200)
-    many = (f'many --pipes {pipes} --burst-bytes 256k --active 4 '
-            f'--active-ms {active_ms} --rwork-us 20')
+    # a quarter of the pipes burst together: each burst then spans about
+    # three 100 ms windows instead of ending within a millisecond
+    many = (f'many --pipes {pipes} --group {max(pipes // 4, 1)} '
+            f'--burst-bytes 256k --active 4 --active-ms {active_ms} '
+            '--rwork-us 20')
     return [
         ('W1', '4k', f'flow --bytes {b(1 << 30)} --block 4k'),
         ('W1', '64k', f'flow --bytes {b(1 << 30)} --block 64k'),
@@ -157,13 +165,17 @@ def parser():
                    help='print only the expected number of CSV rows')
     p.add_argument('--name', action='store_true',
                    help='print only the result file name stem')
+    p.add_argument('--workloads', action='store_true',
+                   help='print only the workload definition version')
     return p
 
 
 if __name__ == '__main__':
     options = parser().parse_args()
     plan, expected = build(options)
-    if options.name:
+    if options.workloads:
+        print(WORKLOADS)
+    elif options.name:
         print(result_name(options))
     elif options.rows:
         print(expected)

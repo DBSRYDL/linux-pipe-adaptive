@@ -145,6 +145,7 @@ META=(--meta "kernel_commit=$COMMIT" --meta "kernel_source_commit=$KSRC"
       --meta "accel=$ACCEL"
       --meta "config=config-perf $(sha256sum "$CONFIG" | cut -c1-12)"
       --meta "plan=${PLAN_ARGS[*]}" --meta "date_utc=$STAMP"
+      --meta "workloads=$(python3 "$BENCH/plan.py" smoke --workloads)"
       --meta "host_cpu=$(sed -n 's/^model name[^:]*: *//p' /proc/cpuinfo |
                          head -n 1)"
       --meta "host_threads=$(nproc)" --meta "host_governor=$GOV"

@@ -85,20 +85,31 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 | W3 | `A` | pipesim A: producer 약 37 MiB/s, consumer가 30 ms 동작 / 15 ms 정지 | 128 MiB |
 | W3 | `D` | pipesim D: 같은 producer, consumer가 3초에 한 번 15 ms 정지 | 1 GiB |
 | W4 | `1b`, `512b` | pipe 두 개로 ping-pong, 왕복 시간 p50·p99 | 20만 회 |
-| W5 | `p1000` | pipe 1000개에 차례로 256 KiB burst 한 번씩, 그 뒤 4개만 3초 동안 스트리밍 | |
+| W5 | `p1000` | pipe 1000개에 256 KiB burst 한 번씩(250개씩 묶어 돌아가며 64 KiB씩), 그 뒤 4개만 3초 동안 스트리밍 | |
 | W5 | `p1000-softdef` | 같은 것을 `pipe-user-pages-soft` 기본값으로 (adaptive만) | |
 | W6 | `tar-gzip` | `tar cf - tree \| gzip -c > /dev/null` | 128 MiB |
 | W6 | `cat-sort` | `cat big.txt \| sort > /dev/null` | 64 MiB |
 
-- 지연·burst 크기 같은 수치는 `plan.py`의 `workloads()`에 모여 있다. 첫 KVM 측정을 보고 조정한다 (#14).
+- 지연·burst 크기 같은 수치는 `plan.py`의 `workloads()`에 모여 있다.
+- reader는 64 KiB씩 읽는다(`--rbuf`). 5.4의 `pipe_read()`는 기다리는 writer가 있으면 읽기를 이어 가므로, 읽기 버퍼가 burst만큼 크면 burst 전체를 read 한 번에 가져가서 pipe 크기 효과가 사라진다. 첫 측정(11/30)은 1 MiB 버퍼였고 W3-burst에서 64 KiB와 1 MiB가 똑같이 나왔다.
+- W5의 burst는 pipe 250개를 묶어 한 블록씩 돌아가며 보낸다(`--group`). pipe 하나의 burst가 약 0.3초에 걸쳐 있어 100 ms window가 몇 번 지나간다. 한 pipe씩 차례로 보내면 burst가 1 ms 남짓에 끝나 정책이 판단할 틈이 없다. 스트리밍 구간은 reader가 burst를 다 읽은 뒤에 시작한다.
 - W5의 `p1000`은 `pipe-user-pages-soft=0`으로 돌린다. 기본값(16384 page)이면 pipe 1000개 × 16 slot만으로 예산이 차서 자동 grow가 거의 다 거절된다. 그 경우는 `p1000-softdef`로 따로 본다. 실행이 끝나면 기본값으로 되돌린다.
 - W5의 처리량은 뒤쪽 스트리밍 구간의 값이다. W5에서 볼 것은 예약 용량이다. `reserved_end_slots`는 실행이 끝났을 때 pipe들이 붙잡고 있는 용량으로, burst 뒤 I/O가 없어서 lazy shrink가 줄이지 못한 양을 보여 준다.
 - W6의 입력은 게스트 tmpfs에 고정 seed로 만든다 (`pipebench gen`). 처리량은 입력 크기 / 걸린 시간이다. gzip과 sort는 CPU가 병목이라 pipe 크기 효과가 작게 나올 수 있다.
 - W6의 예약 용량에는 벤치가 만든 pipe 말고 16 slot이 더 잡힌다. BusyBox `tar`·`cat`이 `sendfile()`을 쓰고, 커널이 그때 프로세스마다 내부 pipe(`splice_pipe`)를 하나 만들기 때문이다. `total_slots`는 이것도 세고, 기존 per-UID 회계(`pipe_bufs`)도 똑같이 센다. 모든 config에 같은 양이 더해지지만 `getpipe_sz`로 재는 vanilla 값에는 들어가지 않는다.
 
+### 워크로드 정의 버전
+
+워크로드의 정의가 바뀌면 `plan.py`의 `WORKLOADS`를 올린다. 이 값은 CSV의 `# workloads=` 줄에 기록되고, `analyze.py summary`는 버전이 다른 결과를 따로 묶어 서로 비교하지 않는다(커널 열에 `w2`처럼 표시). 줄이 없는 파일은 1로 본다.
+
+| 버전 | 내용 |
+|---|---|
+| 1 | 첫 측정(2026-11-30). reader 버퍼 1 MiB, W5는 한 pipe씩 차례로 |
+| 2 | reader 버퍼 64 KiB(W1–W3, W5), W5는 250개씩 묶어 burst, 스트리밍 구간은 burst를 다 읽은 뒤 시작 |
+
 ## CSV
 
-`#`로 시작하는 줄은 실행 정보다 (커널 commit, KVM 여부, plan 인자, 호스트 CPU·governor·turbo, QEMU 버전, 게스트 clocksource, sysctl 기본값).
+`#`로 시작하는 줄은 실행 정보다 (커널 commit, KVM 여부, plan 인자, 워크로드 정의 버전, 호스트 CPU·governor·turbo, QEMU 버전, 게스트 clocksource, sysctl 기본값).
 
 | 컬럼 | 의미 |
 |---|---|
@@ -121,7 +132,7 @@ python3 tools/adapt/bench/analyze.py summary results/baseline-*.csv results/poli
 
 (kernel, config, workload, variant, pin)마다 처리량 중앙값과 IQR, `fixed1m` 대비 처리량·p99·예약 용량 비율을 표로 낸다. `--x 90`은 `fixed1m` 처리량의 90% 이상인 config에 `ok`, 아니면 `low`를 붙인다 (README §0의 X, handoff 2 §5-2의 선별 규칙).
 
-비교할 `fixed1m` 행은 **같은 커널**에서 잰 같은 워크로드·variant·pin에서만 찾는다. 커널은 CSV의 `kernel_source_commit` 줄로 구분하므로, 위처럼 `baseline-*.csv`에 main과 vanilla가 같이 걸려도 두 baseline이 섞이지 않고 조건쌍 결과는 자기 커널의 baseline과 비교된다. 그 커널의 `fixed1m`이 없으면 비율 칸을 비우고 알려 준다. TCG로 만든 CSV는 커널 이름에 `-tcg`가 붙어 KVM 결과의 기준으로 쓰이지 않는다.
+비교할 `fixed1m` 행은 **같은 커널, 같은 워크로드 정의 버전**으로 잰 같은 워크로드·variant·pin에서만 찾는다. 커널은 CSV의 `kernel_source_commit` 줄로 구분하므로, 위처럼 `baseline-*.csv`에 main과 vanilla가 같이 걸려도 두 baseline이 섞이지 않고 조건쌍 결과는 자기 커널의 baseline과 비교된다. 그 커널의 `fixed1m`이 없으면 비율 칸을 비우고 알려 준다. TCG로 만든 CSV는 커널 이름에 `-tcg`가 붙어 KVM 결과의 기준으로 쓰이지 않는다.
 
 `extract`는 로그가 온전하지 않으면 CSV를 만들지 않는다: `BENCH_DONE`이 없거나, 실패한 실행이 있거나, 필드 수가 다른 줄이 있거나, plan이 약속한 줄 수와 다르거나, 커널 경고가 있을 때.
 

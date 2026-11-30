@@ -46,6 +46,9 @@ class PlanTest(unittest.TestCase):
         runs = [l for l in lines if l.startswith('run ')]
         # 12 workload variants x 2 configs x 2 pins x 10 repetitions
         self.assertEqual((len(runs), rows), (48, 480))
+        # W5 bursts in groups, so that a burst outlasts the decision window
+        self.assertTrue(all('--pipes 1000 --group 250' in l
+                            for l in runs if ' many ' in l))
         self.assertEqual(sum('--header' in l for l in runs), 1)
         self.assertEqual(sum('--size 1m' in l for l in runs), 24)
         self.assertFalse(any('softdef' in l for l in runs))
@@ -164,9 +167,9 @@ class SummaryTest(unittest.TestCase):
             items = analyze.summarize(analyze.load(files))
         by = {(i['kernel'], i['config']): i for i in items}
         self.assertEqual(len(items), 3)
-        self.assertEqual(by['kkkk111', 'fixed1m']['mbps'], 200)
-        self.assertEqual(by['6a0d8f9', 'fixed1m']['mbps'], 100)
-        self.assertEqual(by['kkkk111', 'adaptive-G2-S1']['mbps_pct'], 80)
+        self.assertEqual(by['kkkk111 w1', 'fixed1m']['mbps'], 200)
+        self.assertEqual(by['6a0d8f9 w1', 'fixed1m']['mbps'], 100)
+        self.assertEqual(by['kkkk111 w1', 'adaptive-G2-S1']['mbps_pct'], 80)
         self.assertIn('| 80% low |', analyze.table(items, 'fixed1m', x=90))
 
     def test_no_reference_on_the_same_kernel(self):
@@ -184,7 +187,23 @@ class SummaryTest(unittest.TestCase):
         # neither the vanilla nor the TCG baseline is its reference
         self.assertIsNone(pair['mbps_pct'])
         self.assertEqual({i['kernel'] for i in items},
-                         {'6a0d8f9', 'kkkk111-tcg', 'kkkk111'})
+                         {'6a0d8f9 w1', 'kkkk111-tcg w1', 'kkkk111 w1'})
+
+    def test_workload_versions_are_not_pooled(self):
+        """A baseline from before a workload change is no reference after."""
+        old = {'kernel_source_commit': 'kkkk111', 'accel': 'kvm'}
+        new = dict(old, workloads='2')
+        with tempfile.TemporaryDirectory() as d:
+            files = [
+                self.write(d, 'old.csv', old, [row('fixed1m', 1, 300.0)]),
+                self.write(d, 'new.csv', new, [row('fixed1m', 1, 200.0)]),
+                self.write(d, 'pair.csv', new,
+                           [row('adaptive-G2-S1', 1, 150.0)])]
+            items = analyze.summarize(analyze.load(files))
+        by = {(i['kernel'], i['config']): i for i in items}
+        self.assertEqual(by['kkkk111 w1', 'fixed1m']['mbps'], 300)
+        self.assertEqual(by['kkkk111 w2', 'fixed1m']['mbps'], 200)
+        self.assertEqual(by['kkkk111 w2', 'adaptive-G2-S1']['mbps_pct'], 75)
 
 
 if __name__ == '__main__':
