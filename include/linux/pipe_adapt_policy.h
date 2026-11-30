@@ -87,6 +87,7 @@ struct pa_policy_state {
 	u32 s2_t;		/* current S2 period in windows, 0 = default */
 	u32 g5_cooldown;	/* windows left before G5 may grow again */
 	u32 g5_backoff;		/* next cooldown in windows, 0 = default */
+	u32 g5_revert;		/* size a failed grow goes back to, 0 = none */
 	u32 s3_win;		/* windows in the current S3 bucket */
 	u16 s3_max[PA_S3_BUCKETS];	/* per-bucket max occupancy, slots */
 	u8 s3_idx, s3_filled;
@@ -412,6 +413,7 @@ static inline int pa_grow_eval(struct pa_policy_state *ps, u32 grow,
 			ps->g5_phase = PA_G5_IDLE;
 			if (ok) {
 				ps->g5_backoff = 0;
+				ps->g5_revert = 0;	/* keep this size */
 				return 0;
 			}
 			if (!ps->g5_backoff)
@@ -420,10 +422,23 @@ static inline int pa_grow_eval(struct pa_policy_state *ps, u32 grow,
 					pp->window_ms);
 			ps->g5_cooldown = ps->g5_backoff;
 			ps->g5_backoff = pa_double(ps->g5_backoff);
-			return -1;	/* best-effort revert (#3) */
+			return -1;	/* revert, pending until applied */
 		}
 		if (ps->g5_cooldown) {
 			ps->g5_cooldown--;
+			return 0;
+		}
+		if (ps->g5_revert) {
+			/*
+			 * The cooldown is over and the revert still could
+			 * not be applied. Do not grow on top of a size that
+			 * failed: measure it again against the same
+			 * baseline, and only a pass makes it the new start.
+			 */
+			ps->g5_phase = PA_G5_VERIFY;
+			ps->g5_acc_bytes = 0;
+			ps->g5_acc_ms = 0;
+			ps->g5_verified = 0;
 			return 0;
 		}
 		if (!d->full_waits)
@@ -505,6 +520,12 @@ static inline bool pa_note_result(struct pa_policy_state *ps, u32 cur)
 	u32 prev = ps->prev_slots;
 	bool changed = prev && cur != prev;
 
+	if (ps->g5_revert && cur <= ps->g5_revert) {
+		/* the pending revert was applied, by whichever request */
+		ps->g5_revert = 0;
+		if (ps->g5_phase == PA_G5_VERIFY)
+			ps->g5_phase = PA_G5_IDLE;
+	}
 	if (ps->g5_phase == PA_G5_REQUESTED) {
 		if (changed && cur > prev) {
 			ps->g5_phase = PA_G5_VERIFY;
@@ -574,8 +595,21 @@ static inline u32 pa_policy_decide(struct pa_policy_state *ps,
 	g = pa_grow_eval(ps, grow, d, pp);
 	if (g > 0)
 		return base < (1U << 30) ? base * 2 : base;
-	if (g < 0)
-		return pa_shift_down(base, 1);
+	if (g < 0 && !ps->g5_revert)
+		ps->g5_revert = pa_shift_down(base, 1);
+	if (grow == PA_GROW_G5 && ps->g5_revert) {
+		/*
+		 * A grow that failed verification is not undone yet. [4]
+		 * defers a shrink below the occupancy, and a pipe that is
+		 * kept full stays above it for a long time, so one request
+		 * is not enough: ask again every window until it is applied
+		 * (PR #20: tar | gzip kept every failed grow and ended at
+		 * the maximum).
+		 */
+		u32 t = pa_shrink_target(ps, shrink, d, base, pp);
+
+		return t < ps->g5_revert ? t : ps->g5_revert;
+	}
 	if (grow == PA_GROW_G5 && ps->g5_phase == PA_G5_VERIFY)
 		return base;		/* no shrink while verifying */
 	return pa_shrink_target(ps, shrink, d, base, pp);

@@ -323,6 +323,101 @@ static void test_g5_success_and_revert(void)
 	CHECK(t == 64, "after cooldown: grow (got %u)", t);
 }
 
+/*
+ * PR #20, W6 tar | gzip: the pipe stays full, so [4] defers the revert.
+ * The request must be repeated and no grow may start from the failed size.
+ */
+static void test_g5_revert_stays_pending(void)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = win(16);
+	unsigned int t, i;
+
+	d.full_waits = 1;
+	d.bytes_out = 1000000;
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);		/* grow to 32 */
+	d.cur_slots = 32;
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);		/* hold */
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);		/* verify 1 */
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);	/* verify 2: +0% */
+	CHECK(t == 16 && ps.g5_revert == 16, "fail: revert (got %u)", t);
+
+	/* deferred: the size stays 32 through the whole cooldown */
+	for (i = 0; i < 10; i++) {
+		t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+		CHECK(t == 16, "cooldown window %u: ask again (got %u)", i, t);
+	}
+	/* cooldown over: measure 32 again instead of growing to 64 */
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 16 && ps.g5_phase == PA_G5_VERIFY,
+	      "no grow from a failed size (got %u)", t);
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 16 && ps.g5_revert == 16 && ps.g5_cooldown == 20,
+	      "fails again: still pending, cooldown doubled (got %u/%u)", t,
+	      ps.g5_cooldown);
+
+	/* the revert is applied at last */
+	d.cur_slots = 16;
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 16 && !ps.g5_revert, "applied: hold, nothing pending");
+	for (i = 0; i < 20; i++) {
+		t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+		CHECK(t == 16, "cooldown goes on at 16 (window %u)", i);
+	}
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 32, "after the cooldown: grow from 16 (got %u)", t);
+}
+
+/* The load changed while the revert was pending: the size is accepted. */
+static void test_g5_pending_revert_reverified(void)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = win(16);
+	unsigned int t, i;
+
+	d.full_waits = 1;
+	d.bytes_out = 1000000;
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	d.cur_slots = 32;
+	for (i = 0; i < 3; i++)
+		t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 16 && ps.g5_revert == 16, "fail: revert pending");
+	d.bytes_out = 1100000;			/* now +10% over the baseline */
+	for (i = 0; i < 10; i++)
+		decide(&ps, &d, PA_GROW_G5, 0, &pp);	/* cooldown */
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);		/* starts measuring */
+	decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 32 && !ps.g5_revert && !ps.g5_backoff,
+	      "passes: 32 is kept (got %u)", t);
+	t = decide(&ps, &d, PA_GROW_G5, 0, &pp);
+	CHECK(t == 64, "and G5 grows from it again (got %u)", t);
+}
+
+/* While a revert is pending the shrink condition may ask for less. */
+static void test_g5_pending_revert_and_shrink(void)
+{
+	struct pa_params pp = params();
+	struct pa_policy_state ps = { 0 };
+	struct pa_delta d = win(64);
+	unsigned int t;
+
+	ps.prev_slots = 64;
+	ps.g5_revert = 32;
+	ps.g5_cooldown = 5;
+	d.occ_max = 1;
+	d.idle_windows = 25;		/* S1: two halvings while idle */
+	t = decide(&ps, &d, PA_GROW_G5, PA_SHRINK_S1, &pp);
+	CHECK(t == 16, "idle shrink below the revert size (got %u)", t);
+	d.idle_windows = 0;
+	d.cur_slots = 16;
+	decide(&ps, &d, PA_GROW_G5, PA_SHRINK_S1, &pp);
+	CHECK(!ps.g5_revert, "a shrink past the revert size clears it");
+}
+
 static void test_g5_denied(void)
 {
 	struct pa_params pp = params();
@@ -713,6 +808,9 @@ int main(void)
 	test_s3_records_grow_window();
 	test_s2_sees_grow_window();
 	test_g5_success_and_revert();
+	test_g5_revert_stays_pending();
+	test_g5_pending_revert_reverified();
+	test_g5_pending_revert_and_shrink();
 	test_g5_denied();
 	test_partial_shrink();
 	test_fuzz_pow2();
