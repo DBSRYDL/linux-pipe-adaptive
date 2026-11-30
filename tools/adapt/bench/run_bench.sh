@@ -4,6 +4,8 @@
 #
 #   run_bench.sh baseline                      fixed 64 KiB and 1 MiB, W1-W6
 #   run_bench.sh pair --grow 2 --shrink 1      one adaptive pair
+#   run_bench.sh pair --grow 3 --min-slots 16 --max-slots 16
+#                                              decisions run, sizes cannot move
 #   run_bench.sh policy                        all 15 pairs, one boot each
 #   run_bench.sh smoke --allow-tcg             tiny functional check
 #
@@ -152,6 +154,10 @@ META=(--meta "kernel_commit=$COMMIT" --meta "kernel_source_commit=$KSRC"
       --meta "host_turbo=$TURBO" --meta "host_cpus=${HOST_CPUS:-unpinned}"
       --meta "qemu=$(qemu-system-x86_64 --version | head -n 1)"
       --meta "guest=${BENCH_MEM:-4G} smp 4,sockets=4,cores=1,threads=1")
+# range of the adaptive config, also when it is the default one
+RANGE=$(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --range)
+[ -z "$RANGE" ] || META+=(--meta "min_slots=${RANGE% *}"
+                          --meta "max_slots=${RANGE#* }")
 [ "$ACCEL" = kvm ] || META+=(--meta "WARNING=tcg run, not a measurement")
 python3 "$BENCH/analyze.py" extract "$LOG" --out "$OUT" --rows "$ROWS" \
     "${META[@]}"

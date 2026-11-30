@@ -42,6 +42,8 @@
 #define DBG "/sys/kernel/debug/pipe_adapt/"
 #define PAGE 4096
 #define SAMPLE_NS 10000000LL		/* 10 ms */
+/* many: bytes per write, and what the reader takes from a pipe per turn */
+#define MANY_BLOCK 65536
 
 struct opts {
 	const char *config, *label, *variant, *pin, *prefix;
@@ -66,7 +68,7 @@ struct shared {
 	long long t_start, t_end;	/* ns */
 	long long wtime;		/* ns spent inside write() */
 	long long bytes;		/* bytes that reached the reader */
-	long long t_mid;		/* many: end of the burst phase */
+	volatile long long t_mid;	/* many: end of the burst phase */
 	long long bytes_mid;
 };
 
@@ -449,8 +451,8 @@ static int run_pingpong(const struct opts *o, struct result *r)
  */
 static void many_writer(int (*p)[2], const struct opts *o)
 {
-	static char buf[65536];
-	const long max = sizeof(buf);
+	static char buf[MANY_BLOCK];
+	const long max = MANY_BLOCK;
 	long long left, end;
 	long len;
 	int i, g, last;
@@ -505,7 +507,7 @@ static int many_read(int fd, char *buf, long len, const struct opts *o)
 static void many_reader(int (*p)[2], const struct opts *o)
 {
 	char *buf = malloc(o->rbuf);
-	const long max = 65536;		/* the writer's block */
+	const long max = MANY_BLOCK;	/* one block of the writer */
 	long long left, got = 0;
 	long len;
 	int i, g, last, open_pipes;
@@ -838,7 +840,7 @@ int main(int argc, char **argv)
 	    o.active > o.pipes || o.reps < 1 || o.warmup < 0)
 		usage();
 	if (!strcmp(mode, "many") && !o.burst_bytes)
-		o.burst_bytes = 256 << 10;
+		o.burst_bytes = 512 << 10;
 
 	files.rlim_cur = files.rlim_max = 4L * o.pipes + 256;
 	setrlimit(RLIMIT_NOFILE, &files);

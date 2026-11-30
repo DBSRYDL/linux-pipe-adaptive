@@ -44,14 +44,32 @@ class PlanTest(unittest.TestCase):
     def test_baseline_rows(self):
         lines, rows = build('baseline')
         runs = [l for l in lines if l.startswith('run ')]
-        # 12 workload variants x 2 configs x 2 pins x 10 repetitions
-        self.assertEqual((len(runs), rows), (48, 480))
+        # 15 workload variants x 2 configs x 2 pins x 10 repetitions
+        self.assertEqual((len(runs), rows), (60, 600))
         # W5 bursts in groups, so that a burst outlasts the decision window
-        self.assertTrue(all('--pipes 1000 --group 250' in l
+        self.assertTrue(all('--pipes 1000 --group 250 --burst-bytes 512k'
+                            in l and '--rwork-us 20' in l
                             for l in runs if ' many ' in l))
         self.assertEqual(sum('--header' in l for l in runs), 1)
-        self.assertEqual(sum('--size 1m' in l for l in runs), 24)
+        self.assertEqual(sum('--size 1m' in l for l in runs), 30)
         self.assertFalse(any('softdef' in l for l in runs))
+
+    def test_read_size_is_on_every_line(self):
+        """PR #21 review: the definition must not rest on a default."""
+        lines, _ = build('baseline', '--pins', 'diff')
+        runs = [l for l in lines if l.startswith('run ')]
+        for line in runs:
+            if ' flow ' in line or ' many ' in line:
+                self.assertEqual(line.count('--rbuf'), 1, line)
+            else:
+                self.assertNotIn('--rbuf', line)
+        # #23 B-3: W1 once more with the read size of the first run
+        big = [l for l in runs if '--rbuf 1m' in l]
+        self.assertEqual(len(big), 3 * 2)
+        self.assertTrue(all('--label W1 --variant ' in l and '-r1m ' in l
+                            for l in big))
+        self.assertEqual(sum('--rbuf 64k' in l and '--label W1 ' in l
+                             for l in runs), 3 * 2)
 
     def test_pair_sets_range_before_enabling(self):
         lines, rows = build('pair', '--grow', '3', '--shrink', '2')
@@ -60,7 +78,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(ctl[-1], 'sysctl pipe-adaptive 1')
         self.assertLess(ctl.index('sysctl pipe-adaptive-max-slots 256'),
                         ctl.index('sysctl pipe-adaptive-min-slots 16'))
-        self.assertEqual(rows, 13 * 2 * 10)
+        self.assertEqual(rows, 16 * 2 * 10)
+        self.assertEqual(sum('slots' in l for l in ctl), 2)
         self.assertTrue(all('--config adaptive-G3-S2' in l
                             for l in lines if l.startswith('run ')))
 
@@ -96,6 +115,38 @@ class PlanTest(unittest.TestCase):
                          'policy-4-3')
         self.assertEqual(name('baseline', '--only', 'W1')[0], 'baseline')
         self.assertEqual(name('smoke')[0], 'smoke')
+
+    def test_other_slot_range_gets_its_own_names(self):
+        """#23 B-4: min = max = 16 keeps deciding but cannot resize."""
+        args = plan.parser().parse_args(
+            ['pair', '--grow', '3', '--min-slots', '16', '--max-slots', '16'])
+        lines, _ = plan.build(args)
+        self.assertEqual(plan.result_name(args), 'policy-3-1-r16-16')
+        self.assertEqual(plan.slot_range(args), (16, 16))
+        self.assertTrue(all('--config adaptive-G3-S1-r16-16 ' in l
+                            for l in lines if l.startswith('run ')))
+        # widest range first: no write may see min > max
+        ctl = [l.split('pipe-adaptive-')[1] for l in lines if 'slots' in l]
+        self.assertEqual(ctl, ['max-slots 256', 'min-slots 16',
+                               'max-slots 16'])
+        lines, _ = build('pair', '--grow', '1', '--min-slots', '64',
+                         '--max-slots', '128')
+        ctl = [l.split('pipe-adaptive-')[1] for l in lines if 'slots' in l]
+        self.assertEqual(ctl, ['max-slots 256', 'min-slots 64',
+                               'max-slots 128'])
+        # the agreed range keeps the plain names
+        args = plan.parser().parse_args(
+            ['pair', '--grow', '3', '--min-slots', '16', '--max-slots', '256'])
+        plan.build(args)
+        self.assertEqual(plan.result_name(args), 'policy-3-1')
+        base = plan.parser().parse_args(['baseline'])
+        plan.build(base)
+        self.assertIsNone(plan.slot_range(base))
+        for argv in (['baseline', '--min-slots', '16'],
+                     ['pair', '--grow', '1', '--min-slots', '64',
+                      '--max-slots', '32']):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                build(*argv)
 
 
 class ExtractTest(unittest.TestCase):
@@ -204,6 +255,23 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(by['kkkk111 w1', 'fixed1m']['mbps'], 300)
         self.assertEqual(by['kkkk111 w2', 'fixed1m']['mbps'], 200)
         self.assertEqual(by['kkkk111 w2', 'adaptive-G2-S1']['mbps_pct'], 75)
+
+    def test_other_slot_range_is_its_own_config(self):
+        meta = {'kernel_source_commit': 'kkkk111', 'accel': 'kvm',
+                'workloads': '3'}
+        with tempfile.TemporaryDirectory() as d:
+            files = [
+                self.write(d, 'b.csv', meta, [row('fixed1m', 1, 200.0)]),
+                self.write(d, 'p.csv', meta,
+                           [row('adaptive-G3-S1', 1, 180.0)]),
+                self.write(d, 'r.csv', dict(meta, min_slots='16',
+                                            max_slots='16'),
+                           [row('adaptive-G3-S1-r16-16', 1, 100.0)])]
+            items = analyze.summarize(analyze.load(files))
+        by = {i['config']: i for i in items}
+        self.assertEqual(len(items), 3)
+        self.assertEqual(by['adaptive-G3-S1']['mbps_pct'], 90)
+        self.assertEqual(by['adaptive-G3-S1-r16-16']['mbps_pct'], 50)
 
 
 if __name__ == '__main__':

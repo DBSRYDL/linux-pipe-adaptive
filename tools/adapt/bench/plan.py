@@ -10,7 +10,8 @@ A plan is a list of lines that tools/adapt/bench/init executes in order:
 
 Presets:
     baseline  fixed 64 KiB and fixed 1 MiB, W1-W6
-    pair      one adaptive pair (--grow G --shrink S), W1-W6
+    pair      one adaptive pair (--grow G --shrink S), W1-W6. --min-slots
+              and --max-slots change the range the policy may move in
     smoke     a few tiny runs of everything; functional check only
 """
 import argparse
@@ -20,7 +21,13 @@ PREFIX = 'BENCH_ROW,'
 # different definitions are never compared (analyze.py keeps them apart).
 #   1  first run (2026-11-30): 1 MiB reads, W5 one pipe after the other
 #   2  64 KiB reads (W1-W3, W5), W5 bursts in groups of 250 pipes
-WORKLOADS = 2
+#   3  W5 bursts of 512 KiB per pipe (was 256 KiB); W1 also with 1 MiB reads
+WORKLOADS = 3
+# Read size of W1-W3 and W5, passed on every run line: the definition must
+# not follow a changed pipebench default. See the README for why not 1 MiB.
+RBUF = '--rbuf 64k'
+# 11/24 decision; other values get their own config and file names
+MIN_SLOTS, MAX_SLOTS = 16, 256
 TAR = '/bin/busybox tar cf - -C /tmp tree -- /bin/busybox gzip -c'
 SORT = '/bin/busybox cat /tmp/big.txt -- /bin/busybox sort'
 
@@ -40,27 +47,34 @@ def workloads(scale):
     count = max(int(200000 * scale), 2000)
     pipes = max(int(1000 * scale), 20)
     active_ms = max(int(3000 * scale), 200)
-    # a quarter of the pipes burst together: each burst then spans about
-    # three 100 ms windows instead of ending within a millisecond
+    # A quarter of the pipes burst together, 64 KiB to each in turn. The
+    # reader's 20 us per 4 KiB is part of the definition: it holds the reader
+    # near 200 MiB/s, so the pipes stay full and a group's burst (250 pipes
+    # x 512 KiB) takes over half a second, several 100 ms windows, instead
+    # of a pipe's burst ending within a millisecond. With 256 KiB (version
+    # 2) every pipe grew exactly once.
     many = (f'many --pipes {pipes} --group {max(pipes // 4, 1)} '
-            f'--burst-bytes 256k --active 4 --active-ms {active_ms} '
-            '--rwork-us 20')
+            f'--burst-bytes 512k --active 4 --active-ms {active_ms} '
+            f'--rwork-us 20 {RBUF}')
+    stream = [(v, f'flow --bytes {b(1 << 30)} --block {v}')
+              for v in ('4k', '64k', '1m')]
     return [
-        ('W1', '4k', f'flow --bytes {b(1 << 30)} --block 4k'),
-        ('W1', '64k', f'flow --bytes {b(1 << 30)} --block 64k'),
-        ('W1', '1m', f'flow --bytes {b(1 << 30)} --block 1m'),
+        *[('W1', v, f'{cmd} {RBUF}') for v, cmd in stream],
+        # the read size of the first run (version 1), to see what it changes
+        *[('W1', f'{v}-r1m', f'{cmd} --rbuf 1m') for v, cmd in stream],
         # reader does 50 us of work per 4 KiB: about 80 MiB/s
         ('W2', 'r50us', f'flow --bytes {b(256 << 20)} --block 64k '
-                        '--rwork-us 50'),
+                        f'--rwork-us 50 {RBUF}'),
         # writer: 1 MiB at once, then 50 ms off; reader about 40 MiB/s
         ('W3', 'burst', f'flow --bytes {b(64 << 20)} --block 64k '
-                        '--burst-bytes 1m --wpause-ms 50 --rwork-us 100'),
+                        f'--burst-bytes 1m --wpause-ms 50 --rwork-us 100 '
+                        f'{RBUF}'),
         # pipesim A and D (tools/adapt/policy/README.md): producer about
         # 37 MiB/s, consumer pauses 15 ms after 30 ms / after 3 s
         ('W3', 'A', f'flow --bytes {b(128 << 20)} --block 4k --wwork-us 100 '
-                    '--rrun-ms 30 --rpause-ms 15'),
+                    f'--rrun-ms 30 --rpause-ms 15 {RBUF}'),
         ('W3', 'D', f'flow --bytes {b(1 << 30)} --block 4k --wwork-us 100 '
-                    '--rrun-ms 3000 --rpause-ms 15'),
+                    f'--rrun-ms 3000 --rpause-ms 15 {RBUF}'),
         ('W4', '1b', f'pingpong --msg 1 --count {count}'),
         ('W4', '512b', f'pingpong --msg 512 --count {count}'),
         # soft limit lifted for this run, see emit()
@@ -71,18 +85,41 @@ def workloads(scale):
     ]
 
 
+def slot_range(args):
+    """(min, max) slots of the adaptive config, None when there is none."""
+    if args.grow is None:
+        return None
+    return args.min_slots, args.max_slots
+
+
+def range_tag(args):
+    """'' for the agreed range, else '-r<min>-<max>'.
+
+    A run with another range must not look like the pair's normal result,
+    neither in the config column nor in the file name.
+    """
+    if slot_range(args) in (None, (MIN_SLOTS, MAX_SLOTS)):
+        return ''
+    return f'-r{args.min_slots}-{args.max_slots}'
+
+
 def configs(args):
     """(name, sysctl lines, extra pipebench arguments)."""
     off = [] if args.no_adaptive else ['pipe-adaptive 0']
     fixed = [('fixed64k', off, ''), ('fixed1m', off, '--size 1m')]
     pair = None
     if args.grow is not None:
-        pair = (f'adaptive-G{args.grow}-S{args.shrink}', [
+        # The kernel rejects min > max at every write: open the range to
+        # its widest first, then narrow it from below, then from above.
+        narrow = ([f'pipe-adaptive-max-slots {args.max_slots}']
+                  if args.max_slots != MAX_SLOTS else [])
+        pair = (f'adaptive-G{args.grow}-S{args.shrink}{range_tag(args)}', [
             'pipe-adaptive 0',
             f'pipe-adaptive-grow {args.grow}',
             f'pipe-adaptive-shrink {args.shrink}',
-            'pipe-adaptive-max-slots 256',
-            'pipe-adaptive-min-slots 16',
+            f'pipe-adaptive-max-slots {MAX_SLOTS}',
+            f'pipe-adaptive-min-slots {args.min_slots}',
+            *narrow,
             f'pipe-adaptive-window-ms {args.window_ms}',
             f'pipe-adaptive-params {args.params}',
             'pipe-adaptive 1',
@@ -97,7 +134,7 @@ def configs(args):
 def result_name(args):
     """File name stem of the result, from the values the plan really uses."""
     if args.preset == 'pair':
-        return f'policy-{args.grow}-{args.shrink}'
+        return f'policy-{args.grow}-{args.shrink}{range_tag(args)}'
     return args.preset
 
 
@@ -112,6 +149,13 @@ def build(args):
         raise SystemExit('pair needs --grow and --shrink')
     if args.grow is not None and args.no_adaptive:
         raise SystemExit('this kernel has no adaptive sysctls')
+    given = (args.min_slots, args.max_slots) != (None, None)
+    if given and (args.grow is None or args.preset == 'baseline'):
+        raise SystemExit('--min-slots / --max-slots need an adaptive pair')
+    args.min_slots = MIN_SLOTS if args.min_slots is None else args.min_slots
+    args.max_slots = MAX_SLOTS if args.max_slots is None else args.max_slots
+    if args.min_slots > args.max_slots:
+        raise SystemExit('--min-slots is larger than --max-slots')
     only = set(filter(None, args.only.split(',')))
     loads = [w for w in workloads(args.scale)
              if not only or w[0] in only or f'{w[0]}-{w[1]}' in only]
@@ -150,6 +194,11 @@ def parser():
     p.add_argument('preset', choices=['baseline', 'pair', 'smoke'])
     p.add_argument('--grow', type=int, choices=range(1, 6))
     p.add_argument('--shrink', type=int, choices=range(1, 4), default=1)
+    slots = [1 << n for n in range(4, 9)]
+    p.add_argument('--min-slots', type=int, choices=slots,
+                   help=f'pair: smallest pipe, default {MIN_SLOTS}')
+    p.add_argument('--max-slots', type=int, choices=slots,
+                   help=f'pair: largest pipe, default {MAX_SLOTS}')
     p.add_argument('--window-ms', type=int, default=100)
     p.add_argument('--params', default='0 0 0 0')
     p.add_argument('--reps', type=int, default=10)
@@ -167,6 +216,8 @@ def parser():
                    help='print only the result file name stem')
     p.add_argument('--workloads', action='store_true',
                    help='print only the workload definition version')
+    p.add_argument('--range', action='store_true',
+                   help='print only "MIN MAX" slots of the adaptive config')
     return p
 
 
@@ -175,6 +226,8 @@ if __name__ == '__main__':
     plan, expected = build(options)
     if options.workloads:
         print(WORKLOADS)
+    elif options.range:
+        print(*(slot_range(options) or ()))
     elif options.name:
         print(result_name(options))
     elif options.rows:
