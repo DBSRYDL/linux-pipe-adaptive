@@ -518,6 +518,8 @@ enum pa_sig_ctr {
 	PA_SIG_MERGES,
 	PA_SIG_FULL_REWAITS,
 	PA_SIG_RESIZES,
+	PA_SIG_EMPTY_NS,
+	PA_SIG_BELOW_HALF_NS,
 	PA_SIG_NR
 };
 
@@ -535,6 +537,8 @@ static const char * const pa_sig_names[PA_SIG_NR] = {
 	[PA_SIG_MERGES]		= "merges",
 	[PA_SIG_FULL_REWAITS]	= "full_rewaits",
 	[PA_SIG_RESIZES]	= "resizes",
+	[PA_SIG_EMPTY_NS]	= "empty_ns",
+	[PA_SIG_BELOW_HALF_NS]	= "below_half_ns",
 };
 
 struct pa_sig {
@@ -572,9 +576,10 @@ struct pa_dump_col {
 
 /*
  * Keep the dump row and debugfs dump_columns in sync. Stats columns
- * follow README §4, then the #3 experimental fields.
+ * follow README §4, then the #3 experimental fields, then the G3/G4 time
+ * signals (v3).
  */
-#define PA_DUMP_VERSION	2
+#define PA_DUMP_VERSION	3
 #define PA_DUMP_META	"v,pipe_id,life_ms,buffers,user_set"
 
 static const struct pa_dump_col pa_dump_cols[] = {
@@ -588,6 +593,7 @@ static const struct pa_dump_col pa_dump_cols[] = {
 	PA_COL(full_rewaits), PA_COL(occ_sum), PA_COL(occ_samples),
 	PA_COL(merges), PA_COL(max_waiting_writers), PA_COL(resizes),
 	PA_COL(occ_max_life), PA_TIME_COL(t_created, false),
+	PA_COL(empty_ns), PA_COL(below_half_ns),
 };
 
 #define PA_DUMP_LEN	640
@@ -614,6 +620,97 @@ static inline void pa_note_occ(struct pipe_adapt_stats *st, unsigned int occ)
 		st->occ_max = occ;
 	if (occ > st->occ_max_life)
 		st->occ_max_life = occ;
+}
+
+/* ---- [1] G3/G4 time signals (#3) ----------------------------------- */
+
+static inline unsigned int pa_ts_bits(const struct pipe_inode_info *p)
+{
+	unsigned int bits = 0;
+
+	if (!p->nrbufs)
+		bits |= PA_TS_EMPTY;
+	if (p->nrbufs * 2 < p->buffers)
+		bits |= PA_TS_BELOW_HALF;
+	return bits;
+}
+
+/*
+ * Start of the open interval as of @now, or 0 if it must not be counted.
+ * Stats freeze while adaptive is off (#1), so an interval that began
+ * before the last 0->1 switch would count the whole off period, whether
+ * or not the state changed meanwhile: drop it, as tick() drops the
+ * pre-off decision baseline (#9). @ts_on remembers which switch the
+ * interval belongs to. Every path that adds time comes here.
+ */
+static u64 pa_ts_start(const struct pipe_adapt_stats *st, u64 now,
+		       unsigned long on)
+{
+	if (!st->t_state || st->ts_on != on || now <= st->t_state)
+		return 0;
+	return st->t_state;
+}
+
+/*
+ * Sample the state at a hook; pipe->mutex held. The clock is read only
+ * when the state changed (or @now is already known): the closed interval
+ * goes to the old state, and the new one starts at @now. An unchanged
+ * state keeps its interval open, also across resizes and off periods.
+ */
+static void pa_time_sample(struct pipe_inode_info *p, u64 now)
+{
+	struct pipe_adapt_stats *st = &p->adapt.st;
+	unsigned int bits = pa_ts_bits(p);
+	unsigned long on = READ_ONCE(pa_enabled_at);
+	u64 start, d;
+
+	/* Same state, same on period: the interval stays open, no clock. */
+	if (bits == st->state && st->ts_on == on && (st->t_state || !bits))
+		return;
+	if (!now)
+		now = ktime_get_ns();
+	start = pa_ts_start(st, now, on);
+	if (start) {
+		d = now - start;
+		if (st->state & PA_TS_EMPTY) {
+			st->empty_ns += d;
+			pa_sig_add(PA_SIG_EMPTY_NS, d);
+		}
+		if (st->state & PA_TS_BELOW_HALF) {
+			st->below_half_ns += d;
+			pa_sig_add(PA_SIG_BELOW_HALF_NS, d);
+		}
+	}
+	st->state = bits;
+	st->t_state = now;
+	st->ts_on = on;
+}
+
+void pipe_adapt_time_signals(struct pipe_inode_info *p, u64 now,
+			     u64 *empty_ns, u64 *below_half_ns,
+			     bool *empty_now, bool *below_half_now)
+{
+	const struct pipe_adapt_stats *st = &p->adapt.st;
+	unsigned long on = READ_ONCE(pa_enabled_at);
+	u64 e = st->empty_ns, b = st->below_half_ns, start;
+
+	/* While off nothing is collected, so no interval is open (#1). */
+	if (st->state && st->t_state && st->ts_on == on &&
+	    static_branch_unlikely(&pipe_adapt_key)) {
+		if (!now)
+			now = ktime_get_ns();
+		start = pa_ts_start(st, now, on);
+		if (start) {
+			if (st->state & PA_TS_EMPTY)
+				e += now - start;
+			if (st->state & PA_TS_BELOW_HALF)
+				b += now - start;
+		}
+	}
+	*empty_ns = e;
+	*below_half_ns = b;
+	*empty_now = st->state & PA_TS_EMPTY;
+	*below_half_now = st->state & PA_TS_BELOW_HALF;
 }
 
 void pipe_adapt_init(struct pipe_inode_info *p)
@@ -644,12 +741,14 @@ void __pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev,
 		pa_note_occ(st, p->nrbufs);
 		st->last_active = jiffies;
 		pa_sig_add(PA_SIG_BYTES_IN, val);
+		pa_time_sample(p, 0);
 		break;
 	case PA_EV_READ:
 		st->bytes_out += val;
 		st->read_calls++;
 		st->last_active = jiffies;
 		pa_sig_add(PA_SIG_BYTES_OUT, val);
+		pa_time_sample(p, 0);
 		break;
 	case PA_EV_FULL_WAIT:
 		st->full_waits++;
@@ -683,11 +782,16 @@ void __pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev,
 	}
 }
 
-/* ktime_get_ns() is only called here, i.e. only on paths about to sleep. */
+/*
+ * Besides here and wait_end(), ktime_get_ns() is read only when a time
+ * signal state changes (pa_time_sample()). The wait stamp doubles as the
+ * sample time, so a state change seen here costs no extra clock read.
+ */
 u64 __pipe_adapt_wait_begin(struct pipe_inode_info *p,
 			    enum pipe_adapt_event ev)
 {
 	struct pipe_adapt_stats *st = &p->adapt.st;
+	u64 now;
 
 	if (ev == PA_EV_FULL_WAIT) {
 		st->last_full = jiffies;
@@ -695,7 +799,9 @@ u64 __pipe_adapt_wait_begin(struct pipe_inode_info *p,
 		if (p->waiting_writers > st->max_waiting_writers)
 			st->max_waiting_writers = p->waiting_writers;
 	}
-	return ktime_get_ns();
+	now = ktime_get_ns();
+	pa_time_sample(p, now);
+	return now;
 }
 
 void __pipe_adapt_wait_end(struct pipe_inode_info *p, enum pipe_adapt_event ev,
@@ -725,6 +831,10 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 	 */
 	p->adapt.st.resizes++;
 	pa_sig_add(PA_SIG_RESIZES, 1);
+
+	/* The half line moved with the capacity: re-sample (#3). Not off. */
+	if (static_branch_unlikely(&pipe_adapt_key))
+		pa_time_sample(p, 0);
 }
 
 /*
@@ -733,15 +843,22 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
  */
 void pipe_adapt_release(struct pipe_inode_info *p)
 {
-	const struct pipe_adapt_stats *st = &p->adapt.st;
+	struct pipe_adapt_stats closed;
+	const struct pipe_adapt_stats *st = &closed;
 	char buf[PA_DUMP_LEN];
 	unsigned long now;
+	bool e_now, b_now;
 	size_t i;
 	int n;
 
 	/* debug >= 1: pipe_id joins this line with the debug=2 window trace */
 	if (!READ_ONCE(pipe_adapt_config.debug))
 		return;
+
+	/* Dump the time signals with the open interval closed (#3). */
+	closed = p->adapt.st;
+	pipe_adapt_time_signals(p, 0, &closed.empty_ns, &closed.below_half_ns,
+				&e_now, &b_now);
 
 	now = jiffies;
 	n = scnprintf(buf, sizeof(buf), "%d,%p,%u,%u,%u", PA_DUMP_VERSION,
