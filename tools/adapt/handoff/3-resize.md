@@ -153,3 +153,7 @@ resize는 성능 실험보다 **정확성 검증**이 중심이다.
 | [4] | `account_pipe_buffers`와 `too_many_*` 노출 방식 | PR #7에서 해결: 노출하지 않고 `fs/pipe.c`의 `pipe_resize_accounted_locked()`가 회계를 맡음 |
 | [4] | `peak_total_slots` 리셋, 테스트 추가 방식 | 리셋은 넣지 않음(README §7 읽기 전용 유지). 테스트는 `RESIZE_TEST` 접두어 + validator 한 줄. 리뷰에서 확정 |
 | 팀 | README §6 파일 표 | `pipe_adapt_slots_add()` 호출 3줄을 추가함 |
+
+## 9. 2차 실험 — 전체 측정 전에 남은 일 (12/01)
+
+[3]의 코드 작업은 없다. `pipe_resize_accounted_locked()`의 순서(크기 변경 → `pipe_adapt_note_resize()` → `pipe_adapt_slots_add()`)를 그대로 둔다. [1]의 시간 신호가 `note_resize()`에서 새 크기 기준으로 절반 경계를 다시 판정하므로 이 순서에 기댄다. 바꿀 일이 생기면 먼저 [#3](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/3)에 알린다.
