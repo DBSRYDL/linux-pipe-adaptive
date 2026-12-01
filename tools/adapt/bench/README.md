@@ -48,12 +48,13 @@ bash tools/adapt/bench/run_bench.sh smoke --allow-tcg
 | `--window-ms N`, `--params "a b c d"` | 조건쌍 실행의 정책 설정 |
 | `--min-slots N`, `--max-slots N` | 조건쌍 실행에서 정책이 움직일 수 있는 범위. 16–256의 2의 거듭제곱, 기본 16과 256 |
 | `--host-cpus 2-5` | QEMU를 호스트 코어에 고정 (`taskset -c`) |
+| `--tag boot2` | 다른 부팅에서 한 번 더 잴 때. 파일 이름에 `-boot2`가 붙고, 같은 tag의 baseline과만 비교된다 |
 | `--src DIR` | 빌드할 커널 소스 (기본: 이 트리) |
 | `--no-build` | 이미 빌드한 커널 재사용 |
 
-결과는 `results/<이름>-<커널 commit>.csv`에 쓴다. 이름은 `baseline`, `policy-<grow>-<shrink>`다. 범위를 기본값(16–256)과 다르게 준 실행은 `policy-3-1-r16-16`처럼 `-r<min>-<max>`가 붙는다. 게스트 원본 로그는 `tools/adapt/logs/bench-*.log`에 남는다.
+결과는 `results/<이름>-<커널 commit>.csv`에 쓴다. 이름은 `baseline`, `policy-<grow>-<shrink>`다. 범위를 기본값(16–256)과 다르게 준 실행은 `policy-3-1-r16-16`처럼 `-r<min>-<max>`가 붙는다. 같은 이름으로 다시 재면 파일을 덮어쓰므로, 재현성을 보려고 한 번 더 잴 때는 `--tag`를 준다. 게스트 원본 로그는 `tools/adapt/logs/bench-*.log`에 남는다.
 
-전체 baseline은 커널 하나에 1시간쯤 걸린다 (W3-D가 절반, W1 `64k-long`이 10분쯤). 15쌍 전체는 그 여러 배다. `--only`, `--reps`, `--pins`로 줄일 수 있다.
+전체 baseline은 커널 하나에 1시간 15분쯤 걸린다 (W3-D가 절반 가까이, W1 `64k-long`이 10분쯤, W3-E가 15분). 15쌍 전체는 그 여러 배다. `--only`, `--reps`, `--pins`로 줄일 수 있다.
 
 ## 측정 환경
 
@@ -67,6 +68,8 @@ bash tools/adapt/bench/run_bench.sh smoke --allow-tcg
 - **KVM 없이 잰 숫자는 결과가 아니다.** `/dev/kvm`을 못 쓰면 `run_bench.sh`는 실패한다. `--allow-tcg`로 돌린 CSV는 파일 이름에 `-tcg`가 붙고 첫 줄에 경고가 들어가며, git에 올리지 않는다(`.gitignore`). TCG 게스트는 시계가 1 ms 단위(refined-jiffies)라 시간 값이 무의미하다.
 - 호스트의 governor를 `performance`로, turbo를 끄는 것은 실행하는 사람이 한다. 스크립트는 현재 값을 CSV에 기록하고, 다르면 알려 준다.
 - 같은 비교 안에서는 같은 호스트, 같은 옵션으로 잰 CSV만 쓴다.
+- QEMU가 어느 물리 코어에서 돌았는지는 CSV의 `# host_cpus=`(고정한 CPU)와 `# host_cpu_core=`(`CPU:코어` 목록), `# host_cpu_maxmhz=`로 알 수 있다. P코어와 E코어가 섞인 CPU에서는 코어 하나에 CPU가 둘이고 최대 주파수가 높은 쪽이 P코어다.
+- `run_bench.sh`는 QEMU의 표준 입력을 `/dev/null`로 준다. 그렇지 않으면 터미널에서 직접 실행했을 때 QEMU가 부팅 전에 정지한다(`timeout`이 QEMU를 백그라운드 프로세스 그룹에 두기 때문).
 - `pipe-adaptive-debug`가 1 이상인 실행의 성능 숫자는 쓰지 않는다 (#4). 이 도구는 debug를 켜지 않는다.
 
 ## 설정 (config 컬럼)
@@ -93,6 +96,7 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 | W3 | `burst` | writer가 1 MiB를 한꺼번에 쓰고 50 ms 쉬기를 반복, reader는 약 40 MiB/s | 64 MiB |
 | W3 | `A` | pipesim A: producer 약 37 MiB/s, consumer가 30 ms 동작 / 15 ms 정지 | 128 MiB |
 | W3 | `D` | pipesim D: 같은 producer, consumer가 3초에 한 번 15 ms 정지 | 1 GiB |
+| W3 | `E` | pipesim E (shrink 워크로드): A와 같은 바쁜 구간 10초 → producer 약 2 MiB/s의 한가한 구간 15초, 3번 반복 | 75초 |
 | W4 | `1b`, `512b` | pipe 두 개로 ping-pong, 왕복 시간 p50·p99 | 20만 회 |
 | W5 | `p1000` | pipe 1000개에 512 KiB burst 한 번씩(250개씩 묶어 돌아가며 64 KiB씩, reader는 4 KiB마다 20 µs 계산), 그 뒤 4개만 3초 동안 스트리밍 | |
 | W5 | `p1000-softdef` | 같은 것을 `pipe-user-pages-soft` 기본값으로 (adaptive만) | |
@@ -102,6 +106,8 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 - 지연·burst 크기 같은 수치는 `plan.py`의 `workloads()`에 모여 있다.
 - W1의 1 GiB 실행은 고정 1 MiB · 다른 코어에서 0.3초에 끝난다(3388 MiB/s, 12/01 확인 측정). 100 ms window 3개 분량이라 adaptive는 커지는 도중의 구간만 재게 된다. `64k-long`은 같은 조건에서 약 12초가 되도록 40 GiB로 잡았다. 판정은 `64k-long`으로 하고 1 GiB 실행은 참고값으로 남긴다(#22).
 - reader는 64 KiB씩 읽는다. plan의 `run` 줄마다 `--rbuf 64k`를 적어 두므로 `pipebench`의 기본값이 바뀌어도 정의는 그대로다. 5.4의 `pipe_read()`는 기다리는 writer가 있으면 읽기를 이어 가므로, 읽기 버퍼가 burst만큼 크면 burst 전체를 read 한 번에 가져가서 pipe 크기 효과가 사라진다. 첫 측정(11/30)은 1 MiB 버퍼였고 W3-burst에서 64 KiB와 1 MiB가 똑같이 나왔다. 읽기 크기가 결과를 얼마나 바꾸는지 보려고 W1만 1 MiB 버퍼로 한 벌 더 잰다(`-r1m`).
+- W3-E는 전송량이 아니라 시간으로 끝난다. 한가한 구간에도 느린 흐름을 유지하는 이유는 lazy shrink가 I/O가 들어올 때만 pipe를 보기 때문이다. I/O가 완전히 끊기면 어떤 shrink 조건도 줄이지 못하고, 그 경우는 W5가 본다. 한 번이 75초이고 그 안에 한가한 구간이 3개 있어서 warm-up 없이 3회만 돈다(`--reps`를 더 크게 줘도 3회). 처리량 컬럼은 바쁜 구간의 값이다.
+- W3-E에서는 벤치가 10 ms마다 `F_GETPIPE_SZ`로 pipe의 실제 크기를 읽는다. resize 요청이나 반환값이 아니라 실제 크기로 판정하기 위해서다(shrink는 보류되거나 덜 줄어들 수 있다, #22). 이 호출은 pipe mutex를 잠깐 잡는다. 초당 100번이라 영향은 작지만 다른 워크로드에는 넣지 않았다.
 - W5의 burst는 pipe 250개를 묶어 한 블록(64 KiB)씩 돌아가며 보낸다(`--group`). 한 pipe씩 차례로 보내면 burst가 1 ms 남짓에 끝나 정책이 판단할 틈이 없다. 스트리밍 구간은 reader가 burst를 다 읽은 뒤에 시작한다.
 - W5 reader의 `--rwork-us 20`은 정의의 일부다. reader를 약 200 MiB/s로 묶어 두어 pipe가 찬 상태로 유지되고, burst 구간의 길이가 reader 속도로 정해진다. pipe당 256 KiB였던 버전 2에서 burst 구간은 모든 설정에서 1.35초(묶음 하나에 약 0.34초)였고 adaptive는 pipe마다 정확히 한 번(16 → 32 slot) 커졌다(#23). 판단이 두 번 이상 일어나도록 버전 3에서 512 KiB로 늘렸다. burst 크기, 묶음 크기, 이 값 중 하나라도 바꾸면 버전을 올린다.
 - W5의 `p1000`은 `pipe-user-pages-soft=0`으로 돌린다. 기본값(16384 page)이면 pipe 1000개 × 16 slot만으로 예산이 차서 자동 grow가 거의 다 거절된다. 그 경우는 `p1000-softdef`로 따로 본다. 실행이 끝나면 기본값으로 되돌린다.
@@ -136,7 +142,21 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 | `reserved_peak_slots` | 표본 중 최댓값 |
 | `grow`, `shrink`, `ebusy`, `denied`, `decide`, `resize_ns` | 실행 전후 debugfs 카운터 차이. `denied`는 `denied_count` |
 
+- `ebusy`는 정책에 따라 뜻이 달라진다. PR #25 이후의 G5는 되돌리기가 보류된 동안 window마다 다시 요청하므로, 되돌리기가 남아 있던 window 수만큼 `ebusy`가 오른다. 그 전 커널의 값(1차 tar-gzip의 4)과 직접 비교하지 않는다.
+- 범위를 `-r16-16`으로 준 실행에서는 `decide`가 늘고 `grow`·`shrink`가 0인지 확인한다. 범위 설정만으로 "resize가 없었다"가 증명되지는 않는다(#23 B-4).
+
 #14에서 정한 위 16개 뒤에 다섯 개를 덧붙였다: `elapsed_ms`, `bytes`, `reserved_end_slots`, `reserved_src`, `write_ms`(writer가 `write()` 안에서 보낸 시간).
+
+그 뒤의 일곱 개는 시간 구간이 있는 워크로드(W3-E)의 값이고, 다른 워크로드에서는 0과 빈칸이다. 이 컬럼이 없는 예전 CSV도 `summary`가 그대로 읽는다.
+
+| 컬럼 | 의미 |
+|---|---|
+| `idle_avg_slots` | 한가한 구간 동안 pipe 크기의 시간 평균 |
+| `idle_slot_s` | 같은 구간의 크기 적분 (slot × 초, 세 구간의 합) |
+| `idle_back_ms` | 한가한 구간이 시작된 뒤 16 slot으로 돌아오기까지 걸린 시간의 구간 평균. 시작할 때 이미 16 slot이면 0, 끝까지 못 돌아온 구간은 구간 길이로 센다 (pipesim E와 같은 정의) |
+| `idle_back_miss` | 끝까지 16 slot으로 돌아오지 못한 구간 수 |
+| `idle_start_slots`, `idle_end_slots` | 한가한 구간이 시작될 때와 끝날 때의 크기 (구간 평균) |
+| `timeline` | 크기가 바뀐 시각과 구간 경계. `;`로 구분한 `ms:값`이고 값이 숫자면 그때의 slot 수, `B`·`I`·`E`는 바쁜 구간 시작·한가한 구간 시작·끝. 시각은 10 ms 표본의 것이라 그만큼의 오차가 있다. 256개를 넘으면 `...`로 끝난다 |
 
 예약 용량은 debugfs `total_slots`에서 벤치가 pipe를 만들기 직전 값을 뺀 것이다 (`reserved_src=total_slots`). `total_slots`가 없는 vanilla 커널은 크기가 고정이므로 pipe들의 `F_GETPIPE_SZ` 합을 쓴다 (`reserved_src=getpipe_sz`). `peak_total_slots`는 부팅 후 최댓값이라 실행별 값으로 쓸 수 없어서 표본의 최댓값을 쓴다. 10 ms보다 짧은 순간 최댓값은 놓칠 수 있다.
 
@@ -146,9 +166,11 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 python3 tools/adapt/bench/analyze.py summary results/baseline-*.csv results/policy-2-1-*.csv --x 90
 ```
 
-(kernel, config, workload, variant, pin)마다 처리량 중앙값과 IQR, `fixed1m` 대비 처리량·p99·예약 용량 비율을 표로 낸다. `--x 90`은 `fixed1m` 처리량의 90% 이상인 config에 `ok`, 아니면 `low`를 붙인다 (README §0의 X, handoff 2 §5-2의 선별 규칙).
+(kernel, config, workload, variant, pin)마다 처리량 중앙값과 IQR, 최솟값–최댓값, `fixed1m` 대비 처리량·p99·예약 용량 비율을 표로 낸다. `--x 90`은 `fixed1m` 처리량의 90% 이상인 config에 `ok`, 아니면 `low`를 붙인다 (README §0의 X, handoff 2 §5-2의 선별 규칙).
 
-비교할 `fixed1m` 행은 **같은 커널, 같은 워크로드 정의 버전**으로 잰 같은 워크로드·variant·pin에서만 찾는다. 커널은 CSV의 `kernel_source_commit` 줄로 구분하므로, 위처럼 `baseline-*.csv`에 main과 vanilla가 같이 걸려도 두 baseline이 섞이지 않고 조건쌍 결과는 자기 커널의 baseline과 비교된다. 그 커널의 `fixed1m`이 없으면 비율 칸을 비우고 알려 준다. TCG로 만든 CSV는 커널 이름에 `-tcg`가 붙어 KVM 결과의 기준으로 쓰이지 않는다.
+비교할 `fixed1m` 행은 **같은 커널, 같은 워크로드 정의 버전**으로 잰 같은 워크로드·variant·pin에서만 찾는다. 커널은 CSV의 `kernel_source_commit` 줄로 구분하므로, 위처럼 `baseline-*.csv`에 main과 vanilla가 같이 걸려도 두 baseline이 섞이지 않고 조건쌍 결과는 자기 커널의 baseline과 비교된다. 그 커널의 `fixed1m`이 없으면 비율 칸을 비우고 알려 준다. TCG로 만든 CSV는 커널 이름에 `-tcg`가 붙어 KVM 결과의 기준으로 쓰이지 않는다. `--tag`로 잰 CSV도 같은 tag끼리만 비교된다.
+
+W3-E의 행이 있으면 표가 하나 더 나온다: 바쁜 구간 처리량, 한가한 구간의 평균 크기와 slot × 초, 16 slot으로 돌아오기까지의 시간(중앙값과 최댓값), 돌아오지 못한 구간 수 / 전체 구간 수, 구간 시작·끝 크기.
 
 `extract`는 로그가 온전하지 않으면 CSV를 만들지 않는다: `BENCH_DONE`이 없거나, 실패한 실행이 있거나, 필드 수가 다른 줄이 있거나, plan이 약속한 줄 수와 다르거나, 커널 경고가 있을 때.
 

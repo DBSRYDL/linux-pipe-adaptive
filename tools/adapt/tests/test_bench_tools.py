@@ -40,18 +40,31 @@ def build(*argv):
     return plan.build(plan.parser().parse_args(list(argv)))
 
 
+# the columns timed workloads added; older files end at write_ms
+HEADER2 = HEADER + (',idle_avg_slots,idle_slot_s,idle_back_ms,idle_back_miss,'
+                    'idle_start_slots,idle_end_slots,timeline')
+TIMELINE = '0:16;0:B;800:64;10001:I;14010:16;25000:B;35000:I;50000:E'
+
+
+def timed_row(config, rep, mbps, idle=(0, 0, 0, 0, 0, 0), timeline=''):
+    values = ','.join(str(v) for v in idle)
+    return (f'{config},W3,E,diff,{rep},{mbps},0.00,0,16,16,2,2,0,0,750,0,'
+            f'75000.0,1048576,16,total_slots,1.0,{values},{timeline}')
+
+
 class PlanTest(unittest.TestCase):
     def test_baseline_rows(self):
         lines, rows = build('baseline')
         runs = [l for l in lines if l.startswith('run ')]
-        # 16 workload variants x 2 configs x 2 pins x 10 repetitions
-        self.assertEqual((len(runs), rows), (64, 640))
+        # 16 workload variants x 2 configs x 2 pins x 10 repetitions, and
+        # the timed W3-E with 3
+        self.assertEqual((len(runs), rows), (68, 640 + 2 * 2 * 3))
         # W5 bursts in groups, so that a burst outlasts the decision window
         self.assertTrue(all('--pipes 1000 --group 250 --burst-bytes 512k'
                             in l and '--rwork-us 20' in l
                             for l in runs if ' many ' in l))
         self.assertEqual(sum('--header' in l for l in runs), 1)
-        self.assertEqual(sum('--size 1m' in l for l in runs), 32)
+        self.assertEqual(sum('--size 1m' in l for l in runs), 34)
         self.assertFalse(any('softdef' in l for l in runs))
 
     def test_read_size_is_on_every_line(self):
@@ -83,7 +96,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(ctl[-1], 'sysctl pipe-adaptive 1')
         self.assertLess(ctl.index('sysctl pipe-adaptive-max-slots 256'),
                         ctl.index('sysctl pipe-adaptive-min-slots 16'))
-        self.assertEqual(rows, 17 * 2 * 10)
+        self.assertEqual(rows, 17 * 2 * 10 + 2 * 3)
         self.assertEqual(sum('slots' in l for l in ctl), 2)
         self.assertTrue(all('--config adaptive-G3-S2' in l
                             for l in lines if l.startswith('run ')))
@@ -99,6 +112,25 @@ class PlanTest(unittest.TestCase):
         self.assertFalse(any('pipe-adaptive' in l for l in lines))
         with self.assertRaises(SystemExit):
             build('pair', '--grow', '1', '--no-adaptive')
+
+    def test_shrink_workload_is_timed_and_short_on_reps(self):
+        """#23 B-2: pipesim E, 10 s busy / 15 s idle, three times."""
+        lines, rows = build('pair', '--grow', '2', '--only', 'W3-E')
+        runs = [l for l in lines if l.startswith('run ')]
+        self.assertEqual((len(runs), rows), (2, 2 * 3))
+        for line in runs:
+            self.assertIn('--warmup 0 --reps 3 ', line)
+            self.assertIn('--phases 3 --busy-ms 10000 --idle-ms 15000 '
+                          '--idle-wwork-us 1950 --rbuf 64k', line)
+            self.assertIn('--wwork-us 100 --rrun-ms 30 --rpause-ms 15', line)
+            self.assertNotIn('--bytes', line)
+        # fewer repetitions when asked, never more than three
+        _, rows = build('pair', '--grow', '2', '--only', 'W3-E', '--reps',
+                        '2', '--pins', 'diff')
+        self.assertEqual(rows, 2)
+        lines, rows = build('smoke', '--only', 'W3-E')
+        self.assertTrue(all('--busy-ms 300 --idle-ms 450' in l
+                            for l in lines if l.startswith('run ')))
 
     def test_only_filter(self):
         lines, rows = build('baseline', '--only', 'W3-A,W4', '--reps', '3',
@@ -176,6 +208,30 @@ class ExtractTest(unittest.TestCase):
                 analyze.extract(text, rows)
 
 
+class TimelineTest(unittest.TestCase):
+    def log2(self, rows):
+        return log(rows).replace(HEADER, HEADER2)
+
+    def test_timed_rows(self):
+        rows = [timed_row('fixed1m', 1, 38.0, (256, 11520, 15000, 3, 256,
+                                              256), '0:256;0:B;10000:I'),
+                timed_row('fixed64k', 1, 26.0)]
+        header, data, _ = analyze.extract(self.log2(rows), 2)
+        self.assertEqual((len(header), len(data)), (28, 2))
+        self.assertEqual(data[0][-1], '0:256;0:B;10000:I')
+        self.assertEqual(data[1][-1], '')
+
+    def test_damaged_timeline_is_rejected(self):
+        for bad in ('0:16;0:B;80[   4.2] x', '0:16;;3:I', '0:Q', 'B'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                analyze.extract(self.log2(
+                    [timed_row('fixed64k', 1, 26.0, timeline=bad),
+                     timed_row('fixed64k', 2, 26.0)]), 2)
+        ok = '0:16;5:32;' * 100 + '9:E;...'
+        analyze.extract(self.log2([timed_row('fixed64k', 1, 26.0,
+                                             timeline=ok)]), 1)
+
+
 class SummaryTest(unittest.TestCase):
     def test_median_iqr_and_reference(self):
         rows = [row('fixed1m', i, v, 256, 40) for i, v in
@@ -192,11 +248,16 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual((pair['res_pct'], pair['p99_pct']), (25, 125))
         table = analyze.table(items, 'fixed1m', x=85)
         self.assertIn('| 86% ok |', table)
+        # #23 B-5: the spread next to the median
+        self.assertEqual((ref['mbps_min'], ref['mbps_max']), (190, 1000))
+        self.assertIn('| 210.0 (20.0) | 190.0-1000.0 |', table)
+        # files from before the timed columns have no second table
+        self.assertEqual(analyze.idle_table(items, 'fixed1m'), '')
 
-    def write(self, directory, name, meta, rows):
+    def write(self, directory, name, meta, rows, header=HEADER):
         path = Path(directory) / name
         path.write_text(''.join(f'# {k}={v}\n' for k, v in meta.items()) +
-                        HEADER + '\n' + '\n'.join(rows) + '\n')
+                        header + '\n' + '\n'.join(rows) + '\n')
         return str(path)
 
     def test_kernels_are_not_pooled(self):
@@ -227,6 +288,52 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(by['6a0d8f9 w1', 'fixed1m']['mbps'], 100)
         self.assertEqual(by['kkkk111 w1', 'adaptive-G2-S1']['mbps_pct'], 80)
         self.assertIn('| 80% low |', analyze.table(items, 'fixed1m', x=90))
+
+    def test_idle_phases_of_a_timed_workload(self):
+        meta = {'kernel_source_commit': 'kkkk111', 'accel': 'kvm',
+                'workloads': '3'}
+        pair = [(40, 600, 4000, 0, 64, 16), (48, 720, 6000, 0, 128, 16),
+                (88, 1320, 12000, 2, 128, 64)]
+        with tempfile.TemporaryDirectory() as d:
+            files = [
+                self.write(d, 'b.csv', meta, [
+                    timed_row('fixed1m', 1, 38.0,
+                              (256, 7680, 15000, 2, 256, 256), TIMELINE)],
+                    HEADER2),
+                self.write(d, 'p.csv', meta, [
+                    timed_row('adaptive-G2-S1', i, 36.0 + i, v, TIMELINE)
+                    for i, v in enumerate(pair, 1)], HEADER2)]
+            items = analyze.summarize(analyze.load(files))
+        ref, got = items
+        self.assertTrue(got['timed'])
+        self.assertEqual((got['idle_avg_slots'], got['idle_back_ms'],
+                          got['idle_back_max']), (48, 6000, 12000))
+        # two of the six idle phases never got back to 16 slots
+        self.assertEqual((got['idle_miss'], got['idle_phases']), (2, 6))
+        self.assertEqual((ref['idle_miss'], ref['idle_phases']), (2, 2))
+        text = analyze.idle_table(items, 'fixed1m')
+        self.assertIn('| 38.0 | 100% | 48.0 | 720 | 6000 (12000) | 2/6 '
+                      '| 128 | 16 |', text)
+        self.assertIn('| 256.0 | 7680 | 15000 (15000) | 2/2 |', text)
+
+    def test_tagged_repeat_is_not_pooled(self):
+        """#23 B-5: a repeat in another boot stays a separate group."""
+        meta = {'kernel_source_commit': 'kkkk111', 'accel': 'kvm'}
+        again = dict(meta, tag='boot2')
+        with tempfile.TemporaryDirectory() as d:
+            files = [
+                self.write(d, 'b.csv', meta, [row('fixed1m', 1, 200.0)]),
+                self.write(d, 'p.csv', meta,
+                           [row('adaptive-G2-S1', 1, 180.0)]),
+                self.write(d, 'b2.csv', again, [row('fixed1m', 1, 100.0)]),
+                self.write(d, 'p2.csv', again,
+                           [row('adaptive-G2-S1', 1, 95.0)])]
+            items = analyze.summarize(analyze.load(files))
+        by = {(i['kernel'], i['config']): i for i in items}
+        self.assertEqual(len(items), 4)
+        self.assertEqual(by['kkkk111 w1', 'adaptive-G2-S1']['mbps_pct'], 90)
+        self.assertEqual(by['kkkk111 w1 boot2', 'adaptive-G2-S1']
+                         ['mbps_pct'], 95)
 
     def test_no_reference_on_the_same_kernel(self):
         vanilla = {'kernel_source_commit': '6a0d8f9', 'accel': 'kvm'}

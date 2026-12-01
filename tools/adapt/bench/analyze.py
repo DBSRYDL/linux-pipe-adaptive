@@ -13,7 +13,11 @@ each (kernel, config, workload, variant, pin) and compares every config with
 kernel is the CSV's kernel_source_commit line, so a vanilla baseline and a
 main baseline given together stay apart and a policy file is matched to its
 own kernel's baseline. The workloads line (plan.py WORKLOADS, 1 if absent)
-keeps results from before and after a workload change apart in the same way.
+keeps results from before and after a workload change apart in the same way,
+and so does a tag line (run_bench.sh --tag, a repeat in another boot).
+
+Rows of a timed workload (W3-E) also get a second table: the size of the pipe
+in the idle phases and how long it took to shrink back.
 """
 import argparse
 import csv
@@ -24,7 +28,9 @@ from pathlib import Path
 
 ROW = 'BENCH_ROW,'
 KEY = ('config', 'workload', 'variant', 'pin')
-TEXT = KEY + ('reserved_src',)
+TEXT = KEY + ('reserved_src', 'timeline')
+# "ms:slots" for a size change, "ms:B|I|E" for a busy / idle phase / the end
+TIMELINE = r'(\d+:(\d+|[BIE])(;|$))*(\.\.\.)?'
 BAD = (r'BUG:|WARNING:|KASAN:|INFO: possible|Kernel panic|Oops:|'
        r'general protection fault|sleeping function called from invalid '
        r'context|invalid opcode|possible circular locking')
@@ -56,6 +62,8 @@ def extract(text, expect_rows=None):
         for name, value in zip(header, row):
             if name not in TEXT:
                 float(value)    # ValueError on console noise inside a row
+            elif name == 'timeline' and not re.fullmatch(TIMELINE, value):
+                raise ValueError(f'damaged timeline: {value[:60]}')
         rows.append(row)
     if expect_rows is not None and len(rows) != expect_rows:
         raise ValueError(f'{len(rows)} rows, the plan has {expect_rows}')
@@ -80,7 +88,9 @@ def kernel_of(meta):
     # a TCG file is not a measurement and must never serve as a reference
     if meta.get('accel', 'kvm') != 'kvm':
         kernel += '-tcg'
-    return f"{kernel} w{meta.get('workloads', '1')}"
+    kernel += f" w{meta.get('workloads', '1')}"
+    # a repeat in another boot is compared with the baseline of that boot
+    return kernel + (f" {meta['tag']}" if meta.get('tag') else '')
 
 
 def load(paths):
@@ -121,13 +131,28 @@ def summarize(rows, ref='fixed1m'):
         item = dict(zip(gkey, key), reps=len(reps))
         item['mbps'] = med('throughput_MBps')
         item['mbps_iqr'] = iqr(num('throughput_MBps'))
+        item['mbps_min'] = min(num('throughput_MBps'))
+        item['mbps_max'] = max(num('throughput_MBps'))
         for short, name in (('p50', 'rtt_p50_us'), ('p99', 'rtt_p99_us'),
                             ('res_avg', 'reserved_avg_slots'),
                             ('res_peak', 'reserved_peak_slots'),
                             ('res_end', 'reserved_end_slots'),
                             ('grow', 'grow'), ('shrink', 'shrink'),
-                            ('ebusy', 'ebusy'), ('denied', 'denied')):
+                            ('ebusy', 'ebusy'), ('denied', 'denied'),
+                            ('decide', 'decide')):
             item[short] = med(name)
+        # timed workloads; files from before these columns have none
+        timed = [r for r in reps if r.get('timeline')]
+        item['timed'] = bool(timed)
+        if timed:
+            tnum = lambda name: [float(r[name]) for r in timed]
+            for short in ('idle_avg_slots', 'idle_slot_s', 'idle_back_ms',
+                          'idle_start_slots', 'idle_end_slots'):
+                item[short] = statistics.median(tnum(short))
+            item['idle_back_max'] = max(tnum('idle_back_ms'))
+            item['idle_miss'] = int(sum(tnum('idle_back_miss')))
+            item['idle_phases'] = sum(r['timeline'].count(':I')
+                                      for r in timed)
         out.append(item)
     same = lambda i: (i['kernel'],) + tuple(i[k] for k in KEY[1:])
     base = {same(i): i for i in out if i['config'] == ref}
@@ -145,9 +170,10 @@ def summarize(rows, ref='fixed1m'):
 def table(items, ref, x=None):
     pct = lambda v: '-' if v is None else f'{v:.0f}%'
     lines = [f'| kernel | config | workload | variant | pin | n | MiB/s (IQR)'
-             f' | vs {ref} | p50 us | p99 us | p99 vs {ref} | reserved avg'
-             f' | vs {ref} | peak | end | grow | shrink | ebusy | denied |',
-             '|' + '---|' * 19]
+             f' | min-max | vs {ref} | p50 us | p99 us | p99 vs {ref}'
+             f' | reserved avg | vs {ref} | peak | end | grow | shrink'
+             f' | ebusy | denied | decide |',
+             '|' + '---|' * 21]
     for i in items:
         mark = ''
         if x is not None and i['mbps_pct'] is not None and i['config'] != ref:
@@ -156,11 +182,34 @@ def table(items, ref, x=None):
             f"| {i['kernel']} | {i['config']} | {i['workload']}"
             f" | {i['variant']} | {i['pin']}"
             f" | {i['reps']} | {i['mbps']:.1f} ({i['mbps_iqr']:.1f})"
+            f" | {i['mbps_min']:.1f}-{i['mbps_max']:.1f}"
             f" | {pct(i['mbps_pct'])}{mark} | {i['p50']:.1f} | {i['p99']:.1f}"
             f" | {pct(i['p99_pct'])} | {i['res_avg']:.0f}"
             f" | {pct(i['res_pct'])} | {i['res_peak']:.0f}"
             f" | {i['res_end']:.0f} | {i['grow']:.0f} | {i['shrink']:.0f}"
-            f" | {i['ebusy']:.0f} | {i['denied']:.0f} |")
+            f" | {i['ebusy']:.0f} | {i['denied']:.0f} | {i['decide']:.0f} |")
+    return '\n'.join(lines)
+
+
+def idle_table(items, ref):
+    """Timed workloads: the pipe's size in the idle phases (#22)."""
+    items = [i for i in items if i['timed']]
+    if not items:
+        return ''
+    pct = lambda v: '-' if v is None else f'{v:.0f}%'
+    lines = ['', f'| kernel | config | workload | variant | pin | n'
+             f' | busy MiB/s | vs {ref} | idle avg slots | slot-s'
+             ' | back to 16 slots, ms (max) | never back | idle start'
+             ' | idle end |', '|' + '---|' * 14]
+    for i in items:
+        lines.append(
+            f"| {i['kernel']} | {i['config']} | {i['workload']}"
+            f" | {i['variant']} | {i['pin']} | {i['reps']}"
+            f" | {i['mbps']:.1f} | {pct(i['mbps_pct'])}"
+            f" | {i['idle_avg_slots']:.1f} | {i['idle_slot_s']:.0f}"
+            f" | {i['idle_back_ms']:.0f} ({i['idle_back_max']:.0f})"
+            f" | {i['idle_miss']}/{i['idle_phases']}"
+            f" | {i['idle_start_slots']:.0f} | {i['idle_end_slots']:.0f} |")
     return '\n'.join(lines)
 
 
@@ -189,7 +238,7 @@ def main(argv):
         print(f'BENCH_RESULT: OK ({len(rows)} rows -> {args.out})')
     else:
         items = summarize(load(args.csv), args.ref)
-        print(table(items, args.ref, args.x))
+        print(table(items, args.ref, args.x) + idle_table(items, args.ref))
         lone = sorted({i['kernel'] for i in items} -
                       {i['kernel'] for i in items if i['config'] == args.ref})
         if lone:

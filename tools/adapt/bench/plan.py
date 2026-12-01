@@ -23,6 +23,7 @@ PREFIX = 'BENCH_ROW,'
 #   2  64 KiB reads (W1-W3, W5), W5 bursts in groups of 250 pipes
 #   3  W5 bursts of 512 KiB per pipe (was 256 KiB); W1 also with 1 MiB reads
 #      and as one long run (new variants: nothing measured before changes)
+#      W3-E, the timed shrink workload, is new as well
 WORKLOADS = 3
 # Read size of W1-W3 and W5, passed on every run line: the definition must
 # not follow a changed pipebench default. See the README for why not 1 MiB.
@@ -43,7 +44,10 @@ def size(n):
 
 
 def workloads(scale):
-    """(label, variant, pipebench mode and arguments) in running order."""
+    """(label, variant, pipebench mode and arguments, overrides) in order.
+
+    The overrides are per-workload limits on the plan's --reps and --warmup.
+    """
     b = lambda n: size(n * scale)
     count = max(int(200000 * scale), 2000)
     pipes = max(int(1000 * scale), 20)
@@ -59,7 +63,9 @@ def workloads(scale):
             f'--rwork-us 20 {RBUF}')
     stream = [(v, f'flow --bytes {b(1 << 30)} --block {v}')
               for v in ('4k', '64k', '1m')]
-    return [
+    busy_ms = max(int(10000 * scale), 300)
+    idle_ms = max(int(15000 * scale), 450)
+    loads = [
         *[('W1', v, f'{cmd} {RBUF}') for v, cmd in stream],
         # the read size of the first run (version 1), to see what it changes
         *[('W1', f'{v}-r1m', f'{cmd} --rbuf 1m') for v, cmd in stream],
@@ -79,6 +85,14 @@ def workloads(scale):
                     f'--rrun-ms 30 --rpause-ms 15 {RBUF}'),
         ('W3', 'D', f'flow --bytes {b(1 << 30)} --block 4k --wwork-us 100 '
                     f'--rrun-ms 3000 --rpause-ms 15 {RBUF}'),
+        # pipesim E (#23 B-2): W3-A for 10 s, then 15 s with the producer at
+        # about 2 MiB/s (1950 us per 4 KiB), three times. It ends by time.
+        # One repetition is 75 s and holds three idle phases, so three
+        # repetitions and no warm-up: 7.5 minutes per config.
+        ('W3', 'E', f'flow --block 4k --wwork-us 100 --rrun-ms 30 '
+                    f'--rpause-ms 15 --phases 3 --busy-ms {busy_ms} '
+                    f'--idle-ms {idle_ms} --idle-wwork-us 1950 {RBUF}',
+         {'reps': 3, 'warmup': 0}),
         ('W4', '1b', f'pingpong --msg 1 --count {count}'),
         ('W4', '512b', f'pingpong --msg 512 --count {count}'),
         # soft limit lifted for this run, see emit()
@@ -87,6 +101,7 @@ def workloads(scale):
         ('W6', 'tar-gzip', f'exec --bytes {b(128 << 20)} -- {TAR}'),
         ('W6', 'cat-sort', f'exec --bytes {b(64 << 20)} -- {SORT}'),
     ]
+    return [(*load, {})[:4] for load in loads]
 
 
 def slot_range(args):
@@ -171,7 +186,9 @@ def build(args):
                   f'gen text /tmp/big.txt {size((64 << 20) * args.scale)}']
     for name, sysctls, extra in configs(args):
         lines += [f'sysctl {s}' for s in sysctls]
-        for label, variant, cmd in loads:
+        for label, variant, cmd, limit in loads:
+            reps = min(args.reps, limit.get('reps', args.reps))
+            warmup = min(args.warmup, limit.get('warmup', args.warmup))
             softdef = variant.endswith('-softdef')
             # the default soft limit only matters to automatic growth
             if softdef and not name.startswith('adaptive'):
@@ -184,10 +201,10 @@ def build(args):
                 lines.append(
                     f'run {mode} --prefix {PREFIX}{header} --config {name} '
                     f'--label {label} --variant {variant} --pin {pin} '
-                    f'--warmup {args.warmup} --reps {args.reps} '
+                    f'--warmup {warmup} --reps {reps} '
                     + (f'{extra} ' if extra else '') + rest)
                 header = ''
-                rows += args.reps
+                rows += reps
             if label == 'W5':
                 lines.append('sysctl pipe-user-pages-soft 16384')
     return lines, rows
