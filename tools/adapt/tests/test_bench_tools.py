@@ -44,14 +44,14 @@ class PlanTest(unittest.TestCase):
     def test_baseline_rows(self):
         lines, rows = build('baseline')
         runs = [l for l in lines if l.startswith('run ')]
-        # 15 workload variants x 2 configs x 2 pins x 10 repetitions
-        self.assertEqual((len(runs), rows), (60, 600))
+        # 16 workload variants x 2 configs x 2 pins x 10 repetitions
+        self.assertEqual((len(runs), rows), (64, 640))
         # W5 bursts in groups, so that a burst outlasts the decision window
         self.assertTrue(all('--pipes 1000 --group 250 --burst-bytes 512k'
                             in l and '--rwork-us 20' in l
                             for l in runs if ' many ' in l))
         self.assertEqual(sum('--header' in l for l in runs), 1)
-        self.assertEqual(sum('--size 1m' in l for l in runs), 30)
+        self.assertEqual(sum('--size 1m' in l for l in runs), 32)
         self.assertFalse(any('softdef' in l for l in runs))
 
     def test_read_size_is_on_every_line(self):
@@ -69,7 +69,12 @@ class PlanTest(unittest.TestCase):
         self.assertTrue(all('--label W1 --variant ' in l and '-r1m ' in l
                             for l in big))
         self.assertEqual(sum('--rbuf 64k' in l and '--label W1 ' in l
-                             for l in runs), 3 * 2)
+                             for l in runs), 4 * 2)
+        # #22: the judged W1 runs for seconds, not for three windows
+        long = [l for l in runs if '--variant 64k-long ' in l]
+        self.assertEqual(len(long), 2)
+        self.assertTrue(all('--bytes 40g --block 64k --rbuf 64k' in l
+                            for l in long))
 
     def test_pair_sets_range_before_enabling(self):
         lines, rows = build('pair', '--grow', '3', '--shrink', '2')
@@ -78,7 +83,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(ctl[-1], 'sysctl pipe-adaptive 1')
         self.assertLess(ctl.index('sysctl pipe-adaptive-max-slots 256'),
                         ctl.index('sysctl pipe-adaptive-min-slots 16'))
-        self.assertEqual(rows, 16 * 2 * 10)
+        self.assertEqual(rows, 17 * 2 * 10)
         self.assertEqual(sum('slots' in l for l in ctl), 2)
         self.assertTrue(all('--config adaptive-G3-S2' in l
                             for l in lines if l.startswith('run ')))

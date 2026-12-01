@@ -22,6 +22,7 @@ PREFIX = 'BENCH_ROW,'
 #   1  first run (2026-11-30): 1 MiB reads, W5 one pipe after the other
 #   2  64 KiB reads (W1-W3, W5), W5 bursts in groups of 250 pipes
 #   3  W5 bursts of 512 KiB per pipe (was 256 KiB); W1 also with 1 MiB reads
+#      and as one long run (new variants: nothing measured before changes)
 WORKLOADS = 3
 # Read size of W1-W3 and W5, passed on every run line: the definition must
 # not follow a changed pipebench default. See the README for why not 1 MiB.
@@ -62,6 +63,9 @@ def workloads(scale):
         *[('W1', v, f'{cmd} {RBUF}') for v, cmd in stream],
         # the read size of the first run (version 1), to see what it changes
         *[('W1', f'{v}-r1m', f'{cmd} --rbuf 1m') for v, cmd in stream],
+        # #22: the judged W1. 1 GiB is over in 0.3 s on fixed 1 MiB (two
+        # CPUs), three decision windows; 40 GiB takes about 12 s there.
+        ('W1', '64k-long', f'flow --bytes {b(40 << 30)} --block 64k {RBUF}'),
         # reader does 50 us of work per 4 KiB: about 80 MiB/s
         ('W2', 'r50us', f'flow --bytes {b(256 << 20)} --block 64k '
                         f'--rwork-us 50 {RBUF}'),

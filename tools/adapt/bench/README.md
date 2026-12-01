@@ -53,7 +53,7 @@ bash tools/adapt/bench/run_bench.sh smoke --allow-tcg
 
 결과는 `results/<이름>-<커널 commit>.csv`에 쓴다. 이름은 `baseline`, `policy-<grow>-<shrink>`다. 범위를 기본값(16–256)과 다르게 준 실행은 `policy-3-1-r16-16`처럼 `-r<min>-<max>`가 붙는다. 게스트 원본 로그는 `tools/adapt/logs/bench-*.log`에 남는다.
 
-전체 baseline은 커널 하나에 50분쯤 걸린다 (W3-D가 절반). 15쌍 전체는 그 여러 배다. `--only`, `--reps`, `--pins`로 줄일 수 있다.
+전체 baseline은 커널 하나에 1시간쯤 걸린다 (W3-D가 절반, W1 `64k-long`이 10분쯤). 15쌍 전체는 그 여러 배다. `--only`, `--reps`, `--pins`로 줄일 수 있다.
 
 ## 측정 환경
 
@@ -88,6 +88,7 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 |---|---|---|---|
 | W1 | `4k`, `64k`, `1m` | 스트리밍. write 블록 크기만 다르다 | 1 GiB |
 | W1 | `4k-r1m`, `64k-r1m`, `1m-r1m` | 같은 것을 reader 버퍼 1 MiB로 (첫 측정의 읽기 크기) | 1 GiB |
+| W1 | `64k-long` | `64k`와 같고 전송량만 크다. #22의 처리량 판정 대상 | 40 GiB |
 | W2 | `r50us` | 느린 reader: 읽은 4 KiB마다 50 µs 계산 (약 80 MiB/s) | 256 MiB |
 | W3 | `burst` | writer가 1 MiB를 한꺼번에 쓰고 50 ms 쉬기를 반복, reader는 약 40 MiB/s | 64 MiB |
 | W3 | `A` | pipesim A: producer 약 37 MiB/s, consumer가 30 ms 동작 / 15 ms 정지 | 128 MiB |
@@ -99,6 +100,7 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 | W6 | `cat-sort` | `cat big.txt \| sort > /dev/null` | 64 MiB |
 
 - 지연·burst 크기 같은 수치는 `plan.py`의 `workloads()`에 모여 있다.
+- W1의 1 GiB 실행은 고정 1 MiB · 다른 코어에서 0.3초에 끝난다(3388 MiB/s, 12/01 확인 측정). 100 ms window 3개 분량이라 adaptive는 커지는 도중의 구간만 재게 된다. `64k-long`은 같은 조건에서 약 12초가 되도록 40 GiB로 잡았다. 판정은 `64k-long`으로 하고 1 GiB 실행은 참고값으로 남긴다(#22).
 - reader는 64 KiB씩 읽는다. plan의 `run` 줄마다 `--rbuf 64k`를 적어 두므로 `pipebench`의 기본값이 바뀌어도 정의는 그대로다. 5.4의 `pipe_read()`는 기다리는 writer가 있으면 읽기를 이어 가므로, 읽기 버퍼가 burst만큼 크면 burst 전체를 read 한 번에 가져가서 pipe 크기 효과가 사라진다. 첫 측정(11/30)은 1 MiB 버퍼였고 W3-burst에서 64 KiB와 1 MiB가 똑같이 나왔다. 읽기 크기가 결과를 얼마나 바꾸는지 보려고 W1만 1 MiB 버퍼로 한 벌 더 잰다(`-r1m`).
 - W5의 burst는 pipe 250개를 묶어 한 블록(64 KiB)씩 돌아가며 보낸다(`--group`). 한 pipe씩 차례로 보내면 burst가 1 ms 남짓에 끝나 정책이 판단할 틈이 없다. 스트리밍 구간은 reader가 burst를 다 읽은 뒤에 시작한다.
 - W5 reader의 `--rwork-us 20`은 정의의 일부다. reader를 약 200 MiB/s로 묶어 두어 pipe가 찬 상태로 유지되고, burst 구간의 길이가 reader 속도로 정해진다. pipe당 256 KiB였던 버전 2에서 burst 구간은 모든 설정에서 1.35초(묶음 하나에 약 0.34초)였고 adaptive는 pipe마다 정확히 한 번(16 → 32 slot) 커졌다(#23). 판단이 두 번 이상 일어나도록 버전 3에서 512 KiB로 늘렸다. burst 크기, 묶음 크기, 이 값 중 하나라도 바꾸면 버전을 올린다.
@@ -115,7 +117,7 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 |---|---|
 | 1 | 첫 측정(2026-11-30). reader 버퍼 1 MiB, W5는 한 pipe씩 차례로 |
 | 2 | reader 버퍼 64 KiB(W1–W3, W5), W5는 250개씩 묶어 burst, 스트리밍 구간은 burst를 다 읽은 뒤 시작 |
-| 3 | W5의 pipe당 burst 256 KiB → 512 KiB. W1에 reader 버퍼 1 MiB variant(`-r1m`) 추가. 나머지는 2와 같다 |
+| 3 | W5의 pipe당 burst 256 KiB → 512 KiB. W1에 reader 버퍼 1 MiB variant(`-r1m`)와 긴 실행(`64k-long`) 추가. 나머지는 2와 같다 |
 
 - 버전 1의 결과를 다시 만들려면 그때의 도구(`411d1e2bd`)를 체크아웃해서 돌린다. 지금의 `pipebench`에 `--rbuf 1m --group 1`을 직접 줘도 버전 1과 같지 않다(스트리밍 구간이 시작되는 시점이 다르다).
 - `run_bench.sh`가 CSV에 적는 버전은 언제나 현재 `WORKLOADS` 값이다. `pipebench`를 직접 돌리거나 `plan.py`의 정의를 고쳐서 얻은 줄을 결과 CSV에 섞지 않는다.
