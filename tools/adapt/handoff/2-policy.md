@@ -204,3 +204,15 @@ u32 pa_policy_decide(struct pa_policy_state *ps, const struct pa_delta *d,
 | [4]·[5] | `min-slots` 기본값 | 실험은 16/256 고정, 기본값은 baseline 후 (#8) |
 | [5] | 워크로드 목록과 결과 CSV 형식 | #14에서 진행 중. W3-A·W3-D 유지에 동의 |
 | 팀 | README §4의 `pa_cond_fn` 타입을 지울지 | 미정 (§3) |
+
+## 9. 2차 실험 — 전체 측정 전에 남은 일 (12/01)
+
+계획 전체는 [`PLAN.md`](../PLAN.md) 단계 1·2.
+
+| 할 일 | 끝난 기준 | 링크 |
+|---|---|---|
+| [1] 시간 신호 PR 안의 연결 커밋 리뷰 (`pa_decide()`·`pa_snap_take()`) | #3에서 정한 다섯 가지(첫 window에서도 snap, ns 단위 64비트 보정, 활성 구간 상한, `writers_waiting > 0`이면 보정 없음, pipesim)를 확인하고 approve | [#3](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/3) |
+| G5 되돌리기 수정 | PR #25 merge. 단계 2 (d): W6 tar\|gzip에서 되돌림이 일어나거나, 일어나지 않는 이유를 설명 | [PR #25](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/25), [#14](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/14) |
+| pipesim README의 "커널에서는 0" 문장 | 시간 신호 PR이 merge된 뒤 고침 | [#3](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/3) |
+
+미룸: G5 gain 10‰(+1%) 변형은 본측정(기본값 +3%)으로 조건쌍을 좁힌 뒤에 잰다 (PLAN.md §3, [#23](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/23)).

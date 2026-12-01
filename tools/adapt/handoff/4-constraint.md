@@ -115,3 +115,12 @@ bash tools/adapt/run_qemu_test.sh --selftest
   provides no hardware/KVM performance claim. Production has no index-99 policy.
 
 Latest full verification: [2026-11-24 results](../results/2026-11-24/README.md).
+
+## 2차 실험 — 전체 측정 전에 남은 일 (12/01)
+
+계획 전체는 [`PLAN.md`](../PLAN.md). [4] 커널 제약 계약은 바꾸지 않는다 (#22, #23). 남은 것은 공용 runner `tools/adapt/run_qemu_test.sh`의 두 가지다.
+
+| 할 일 | 끝난 기준 | 링크 |
+|---|---|---|
+| TCG 콘솔 flake: init의 `reboot -f`가 직렬 출력이 다 나가기 전에 재부팅해 로그가 잘림(`reboot` 앞 `sleep 2`로 4/4 PASS였음). 커널 info 메시지(`busybox (66) used greatest stack depth: …`)가 verdict 줄 중간에 끼어듦 | TCG production gate를 반복 실행해도 잘림·끼어듦으로 인한 FAIL이 없음 | [PR #13](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/13) 본문 "runner 참고" |
+| SIGTTOU: `timeout … -serial stdio`에 `< /dev/null`이 없어, 터미널에서 직접 실행하면 QEMU가 멈춘 채 `ADAPT_TIMEOUT`까지 서 있음 ([5]가 `run_bench.sh`에서 같은 문제를 고침) | 터미널에서 직접 실행해도 끝까지 돈다 | [PR #21 댓글](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/21#issuecomment-7306688006) |

@@ -234,3 +234,12 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 - [3]: `total_slots`는 [3] 소유, [3] 코드에서 생성·resize·해제 때 off에서도 갱신 (#1, #2). [1]의 `pipe_adapt_init()`/`pipe_adapt_release()`/`pipe_adapt_note_resize()` 안에서는 하지 않는다 (#5 결정 6)
 - [4]: `pipe_adapt_sysctl()`에서 static key 전환 — #9 합의, [1] 구현 PR에서 반영
 - [5]: debug 덤프 출력 형식 → #4 합의 완료 (§4-2). bpftrace 호출 단위 trace는 [5]가 [2]의 시뮬레이터 입력용으로 따로 제공
+
+## 9. 2차 실험 — 전체 측정 전에 남은 일 (12/01)
+
+계획 전체는 [`PLAN.md`](../PLAN.md) 단계 1·2·4. [1]에 남은 것은 두 가지다.
+
+| 할 일 | 끝난 기준 | 링크 |
+|---|---|---|
+| 시간 신호 PR merge (`feat/signal-time`: `empty_ns`·`below_half_ns`, [2] 연결은 별도 커밋으로 [2]가 리뷰) | `main`에 merge. 단계 2 (a): G3-S1·G4-S1이 W3-A·W2에서 `grow_count` ≥ 1 | [#3](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/3), PLAN.md 단계 1·2 |
+| 16 / 16 hook 비용 설정의 동작 확인 (성능이 아니라 동작, TCG 가능) | 그 커널에서 `min-slots = max-slots = 16`일 때 새 pipe가 `F_SETPIPE_SZ` 없이 16 slot에서 시작하고, `decide_count`가 늘고, grow·shrink가 둘 다 0이며, 커널 SHA·min/max·window·params를 함께 적은 결과를 #23에 올림 | [#23](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/23) B-4, PLAN.md 단계 4 |

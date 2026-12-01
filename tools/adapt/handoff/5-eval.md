@@ -178,3 +178,31 @@ baseline 두 설정은 **vanilla 커널(stub 이전)과 stub 커널 둘 다**에
 | [1] | debug 덤프 CSV 형식 | 합의 (#4). [5]는 debug를 켠 실행의 성능 숫자를 쓰지 않는다 |
 | [2] | W3-A·W3-D | 합의 (#14) |
 | [2] | CSV 컬럼, 15쌍 실험 실행 분담 | #14, 답 대기 |
+
+## 9. 2차 실험 — 전체 측정 전에 남은 일과 실행 절차 (12/01)
+
+계획 전체는 [`PLAN.md`](../PLAN.md). 기준·워크로드는 [#22](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/22)·[#23](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/23)에서 확정했다.
+
+### 9-1. 남은 일
+
+| 할 일 | 끝난 기준 | 링크 |
+|---|---|---|
+| PR #21 merge | `main` 반영 (12/01 approve) | [PR #21](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/21) |
+| PR #26 구간별 shrink 지표 수정 + merge | 한가한 구간마다 시작 크기, 16 slot 도달 시간(미도달이면 표시와 그 구간의 끝 크기), slot × 초가 CSV 컬럼에 남는다. base를 `main`으로 바꾼 뒤 merge | [PR #26](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/26) 리뷰, [#22](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/22) |
+| CSV `#` 줄에 window·params 값 | 지금은 `plan=`에 직접 준 인자만 남아, 기본값(100 ms, `0 0 0 0`)으로 돈 실행에는 두 값이 없다. `# window_ms=`, `# params=`가 모든 조건쌍 CSV에 남는다 ([4], #23 B-4) | [#23](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/23) |
+
+### 9-2. 실행 절차
+
+1. **커널**: [1] 시간 신호 PR과 [2] G5 수정([PR #25](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/25))이 모두 merge된 뒤의 `main` commit 하나로 모든 실행을 한다. vanilla `6a0d8f94f`는 hook 비용 ①의 비교 대상으로만 쓴다 (`--src`).
+2. **단계 2 스모크** (PLAN.md 단계 2): (a) G3·G4 grow ≥ 1, (b) W3-burst·W5에서 고정 64 KiB ≠ 고정 1 MiB (#23에서 KVM 확인됨), (c) W3-E에서 S1–S3 중 하나 이상이 shrink, 한가한 구간 `full_waits` = 0, (d) G5가 tar\|gzip에서 되돌림. **넷 모두 통과해야 단계 4를 시작한다.**
+3. **단계 4 실행 목록** (이 순서로, 같은 호스트·같은 pinning):
+   1. `run_bench.sh baseline` — main, 고정 64 KiB·1 MiB
+   2. `run_bench.sh baseline --src <vanilla 트리>` — hook 비용 ①
+   3. `run_bench.sh policy` — 15쌍
+   4. `run_bench.sh pair --grow 3 --shrink 1 --min-slots 16 --max-slots 16` — hook 비용 ②. 결과에서 `decide` > 0, grow = shrink = 0을 확인
+4. **재현성**: 차이가 큰 세 경우(W1 64 KiB·1 MiB 블록 다른 코어, W3-A)와 W6를 **다른 부팅에서** `--tag`를 붙여 한 번 더 잰다. 같은 tag의 baseline과만 비교된다. 다시 잴 설정은 첫 전체 측정 결과로 기계적으로 정한다:
+   - 고정 64 KiB, 고정 1 MiB
+   - 조건쌍 중 **#22 처리량 판정 대상 하나라도 고정 1 MiB의 80% 이상**이거나, **W2 또는 W6의 시간 평균 예약이 80 slot 이하**인 쌍 전부 (통과한 쌍과 기준에 가까웠던 쌍)
+5. **모든 CSV의 `#` 줄**에 있어야 하는 것: 커널 SHA(`kernel_commit`, `kernel_source_commit`), `workloads=3`, `min_slots`·`max_slots`, window·params, `accel=kvm`. 하나라도 없으면 그 파일은 결과로 쓰지 않는다.
+6. **vCPU 고정 기록**: `--host-cpus`로 고정하고, CSV의 `host_cpus`·`host_cpu_core`·`host_cpu_maxmhz`로 P코어·E코어를 구분한다 (#23 B-5).
+7. **결과 게시**: CSV는 1차(PR #20)처럼 `tools/adapt/bench/results/`(`run_bench.sh`가 쓰는 이름 그대로) PR로 올리고, 요약(`analyze.py summary`)과 #22 기준 판정은 새 이슈 "[eval] 2차 측정 결과"에 올린다. #14는 1차 이슈로 남기고, 2차 결과가 올라가면 새 이슈 링크를 남기고 닫는다.
