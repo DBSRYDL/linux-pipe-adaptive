@@ -886,9 +886,13 @@ void pipe_adapt_release(struct pipe_inode_info *p)
 
 /* ---- [2] decision policy ------------------------------------------- */
 
+/* @empty_ns, @below_half_ns: from pipe_adapt_time_signals() */
 static void pa_snap_take(struct pipe_adapt_snap *snap,
-			 const struct pipe_adapt_stats *st)
+			 const struct pipe_adapt_stats *st, u64 empty_ns,
+			 u64 below_half_ns)
 {
+	snap->empty_ns = empty_ns;
+	snap->below_half_ns = below_half_ns;
 	snap->bytes_in = st->bytes_in;
 	snap->bytes_out = st->bytes_out;
 	snap->full_wait_ns = st->full_wait_ns;
@@ -917,6 +921,8 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 	unsigned long now = jiffies;
 	u32 window = max(config->window_ms, 1U);
 	struct pa_params pp;
+	u64 empty_ns, below_half_ns;
+	bool empty_now, below_half_now;
 
 	memset(d, 0, sizeof(*d));
 	d->window_ms = window;
@@ -929,6 +935,9 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 			config->min_slots;
 	}
 #endif
+	/* once per decision; the open interval is counted up to now */
+	pipe_adapt_time_signals(p, 0, &empty_ns, &below_half_ns, &empty_now,
+				&below_half_now);
 	if (!s->t_last_decide) {
 		/*
 		 * First window: a new pipe, or adaptive was switched off and
@@ -936,7 +945,7 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 		 * measuring from now and drop history from before the gap.
 		 */
 		memset(&s->pol, 0, sizeof(s->pol));
-		pa_snap_take(&s->snap, st);
+		pa_snap_take(&s->snap, st, empty_ns, below_half_ns);
 		s->t_last_decide = now;
 		return p->buffers;
 	}
@@ -951,7 +960,12 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 	d->empty_waits = st->empty_waits - snap->empty_waits;
 	d->eagain = st->eagain - snap->eagain;
 	d->occ_max = st->occ_max;
-	pa_snap_take(&s->snap, st);
+	d->empty_ns = pa_time_signal_delta(empty_ns, snap->empty_ns, empty_now,
+					   d);
+	d->below_half_ns = pa_time_signal_delta(below_half_ns,
+						snap->below_half_ns,
+						below_half_now, d);
+	pa_snap_take(&s->snap, st, empty_ns, below_half_ns);
 	s->t_last_decide = now;
 
 	if (config->grow == PA_GROW_OFF && config->shrink == PA_SHRINK_OFF)
