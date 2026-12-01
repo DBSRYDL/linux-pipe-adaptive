@@ -241,5 +241,5 @@ void pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev, u64 
 
 | 할 일 | 끝난 기준 | 링크 |
 |---|---|---|
-| 시간 신호 PR merge (`feat/signal-time`: `empty_ns`·`below_half_ns`, [2] 연결은 별도 커밋으로 [2]가 리뷰) | `main`에 merge. 단계 2 (a): G3-S1·G4-S1이 W3-A·W2에서 `grow_count` ≥ 1 | [#3](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/3), PLAN.md 단계 1·2 |
+| 시간 신호 PR merge (`feat/signal-time`: `empty_ns`·`below_half_ns`, [2] 연결은 별도 커밋으로 [2]가 리뷰) | `main`에 merge. 단계 2 (a): G3-S1·G4-S1이 W3-A·W2에서 `grow_count` ≥ 1. W3-A는 KVM에서 확인한다(TCG에서는 writer가 약 3.9 MiB/s라 pipe가 차지 않아 G3가 grow하지 않는다, PR #27) | [#3](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/3), PLAN.md 단계 1·2 |
 | 16 / 16 hook 비용 설정의 동작 확인 (성능이 아니라 동작, TCG 가능) | 그 커널에서 `min-slots = max-slots = 16`일 때 새 pipe가 `F_SETPIPE_SZ` 없이 16 slot에서 시작하고, `decide_count`가 늘고, grow·shrink가 둘 다 0이며, 커널 SHA·min/max·window·params를 함께 적은 결과를 #23에 올림 | [#23](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/23) B-4, PLAN.md 단계 4 |

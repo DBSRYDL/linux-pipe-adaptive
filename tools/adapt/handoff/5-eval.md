@@ -194,7 +194,7 @@ baseline 두 설정은 **vanilla 커널(stub 이전)과 stub 커널 둘 다**에
 ### 9-2. 실행 절차
 
 1. **커널**: [1] 시간 신호 PR과 [2] G5 수정([PR #25](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/25))이 모두 merge된 뒤의 `main` commit 하나로 모든 실행을 한다. vanilla `6a0d8f94f`는 hook 비용 ①의 비교 대상으로만 쓴다 (`--src`).
-2. **단계 2 스모크** (PLAN.md 단계 2): (a) G3·G4 grow ≥ 1, (b) W3-burst·W5에서 고정 64 KiB ≠ 고정 1 MiB (#23에서 KVM 확인됨), (c) W3-E에서 S1–S3 중 하나 이상이 shrink, 한가한 구간 `full_waits` = 0, (d) G5가 tar\|gzip에서 되돌림. **넷 모두 통과해야 단계 4를 시작한다.**
+2. **단계 2 스모크** (PLAN.md 단계 2): (a) G3·G4 grow ≥ 1 (G3의 W3-A grow는 KVM에서만 판단한다 (TCG에서는 pipe가 차지 않음, PR #27)), (b) W3-burst·W5에서 고정 64 KiB ≠ 고정 1 MiB (#23에서 KVM 확인됨), (c) W3-E에서 S1–S3 중 하나 이상이 shrink, 한가한 구간 `full_waits` = 0, (d) G5가 tar\|gzip에서 되돌림. **넷 모두 통과해야 단계 4를 시작한다.**
 3. **단계 4 실행 목록** (이 순서로, 같은 호스트·같은 pinning):
    1. `run_bench.sh baseline` — main, 고정 64 KiB·1 MiB
    2. `run_bench.sh baseline --src <vanilla 트리>` — hook 비용 ①
