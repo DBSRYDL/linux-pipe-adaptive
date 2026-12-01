@@ -136,6 +136,7 @@ struct pipe_adapt_stats {
 struct pipe_adapt_snap {
 	u64 bytes_in, bytes_out;
 	u64 full_wait_ns, empty_wait_ns;
+	u64 empty_ns, below_half_ns;	/* open interval included */
 	u32 full_waits, empty_waits;
 	u32 eagain;
 };

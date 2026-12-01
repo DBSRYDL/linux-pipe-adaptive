@@ -673,6 +673,69 @@ static void test_blocked_writer_is_not_idle(void)
 	CHECK(decide(&ps, &d, 0, PA_SHRINK_S3, &pp) == 64, "S3 blocked gap");
 }
 
+/*
+ * #3: the [1] time signals as [2] sees them. A state that is still open
+ * at decision time also covered the idle windows; those are taken out so
+ * the ratio stays within the active window. Requirement 4: a blocked writer
+ * means no idle windows, so nothing is taken out.
+ */
+static void test_time_signal_delta(void)
+{
+	const u64 ms = NSEC_PER_MSEC;
+	struct pa_delta d = win(64);
+
+	/* busy window: the delta is used as it is */
+	pa_delta_set_time(&d, 100, 100, 0);
+	CHECK(pa_time_signal_delta(70 * ms, 10 * ms, true, &d) == 60 * ms,
+	      "busy, open");
+	CHECK(pa_time_signal_delta(70 * ms, 10 * ms, false, &d) == 60 * ms,
+	      "busy, closed");
+
+	/* 3 s gap without I/O: 29 idle windows + 100 ms active */
+	pa_delta_set_time(&d, 3000, 100, 0);
+	CHECK(pa_time_signal_delta(2950 * ms, 0, true, &d) == 50 * ms,
+	      "idle gap, open: 2950 - 2900 ms");
+	CHECK(pa_time_signal_delta(2950 * ms, 0, false, &d) == 100 * ms,
+	      "idle gap, closed: capped at the active window");
+	CHECK(pa_time_signal_delta(2000 * ms, 0, true, &d) == 0,
+	      "idle gap, open, less than the idle time: 0");
+
+	/* requirement 4: a blocked writer, no idle windows, no correction */
+	pa_delta_set_time(&d, 3000, 100, 1);
+	CHECK(d.idle_windows == 0 && d.elapsed_ms == 3000, "blocked: active");
+	CHECK(pa_time_signal_delta(2950 * ms, 0, true, &d) == 2950 * ms,
+	      "blocked, open: unchanged");
+	CHECK(pa_time_signal_delta(3001 * ms, 0, true, &d) == 3000 * ms,
+	      "blocked: capped at elapsed_ms (one tick of clock skew)");
+
+	/* 64-bit product: idle_windows near U32_MAX must not wrap */
+	d.idle_windows = 0xfffffff0U;
+	d.window_ms = 1000;
+	d.elapsed_ms = 1000;
+	CHECK(pa_time_signal_delta(~0ULL, 0, true, &d) == 1000 * ms,
+	      "huge idle: no wrap");
+	CHECK(pa_time_signal_delta(5 * ms, 0, true, &d) == 0,
+	      "huge idle: floor at 0");
+
+	/* the snapshot is never ahead, but do not wrap if it is */
+	pa_delta_set_time(&d, 100, 100, 0);
+	CHECK(pa_time_signal_delta(5 * ms, 9 * ms, false, &d) == 0,
+	      "total < snap: 0");
+
+	/* G4 sees at most 100% after a gap, never past it */
+	{
+		struct pa_params pp = params();
+		struct pa_policy_state ps = { 0 };
+
+		d = win(16);
+		d.full_waits = 1;
+		pa_delta_set_time(&d, 3000, 100, 0);
+		d.below_half_ns = pa_time_signal_delta(2950 * ms, 0, true, &d);
+		CHECK(decide(&ps, &d, PA_GROW_G4, 0, &pp) == 32,
+		      "G4 after a gap: 50%% of the active window grows");
+	}
+}
+
 
 /*
  * PR #12 review [P2]: the G5 throughput comparison cross-multiplies bytes
@@ -819,6 +882,7 @@ int main(void)
 	test_replay_matches_division();
 	test_s3_idle_matches_loop();
 	test_blocked_writer_is_not_idle();
+	test_time_signal_delta();
 	test_g5_large_products();
 	test_mul_ge_matches_int128();
 	test_ratio_and_headroom_limits();

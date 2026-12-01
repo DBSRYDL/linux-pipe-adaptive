@@ -17,6 +17,7 @@
 #define _LINUX_PIPE_ADAPT_POLICY_H
 
 #ifdef __KERNEL__
+#include <linux/time64.h>
 #include <linux/types.h>
 #else
 #include <stdbool.h>
@@ -25,6 +26,9 @@ typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
+#ifndef NSEC_PER_MSEC
+#define NSEC_PER_MSEC	1000000L
+#endif
 #endif
 
 /* fs.pipe-adaptive-grow index */
@@ -59,7 +63,7 @@ enum pa_shrink_index {
 struct pa_delta {
 	u64 bytes_in, bytes_out;
 	u64 full_wait_ns, empty_wait_ns;
-	/* Time-weighted signals, 0 until [1] collects them (#3) */
+	/* Time-weighted signals from [1] (#3), see pa_time_signal_delta() */
 	u64 empty_ns;		/* time the pipe was empty */
 	u64 below_half_ns;	/* time occupancy was < cap/2 */
 	u32 full_waits, empty_waits, eagain;
@@ -234,6 +238,33 @@ static inline void pa_delta_set_time(struct pa_delta *d, u32 elapsed_ms,
 	if (!writers_waiting && elapsed_ms / d->window_ms >= 2)
 		d->idle_windows = elapsed_ms / d->window_ms - 1;
 	d->elapsed_ms = elapsed_ms - d->idle_windows * d->window_ms;
+}
+
+/**
+ * pa_time_signal_delta - window delta of a [1] time signal (#3)
+ * @total: cumulative value now, the still-open interval included
+ *         (pipe_adapt_time_signals())
+ * @snap: the same value at the previous decision
+ * @open_now: the pipe is in that state now
+ * @d: this window, after pa_delta_set_time()
+ *
+ * With no I/O nothing changes the state, so if the pipe is in the state now
+ * it was in it for all idle windows too. elapsed_ms leaves those windows
+ * out, so take them out here as well (#3); otherwise the ratio would go
+ * past 100% right after an idle gap. With a writer blocked there are no
+ * idle windows and the delta is used as it is. The result is capped at the
+ * active window: the ns clock and the jiffies window can differ by a tick.
+ */
+static inline u64 pa_time_signal_delta(u64 total, u64 snap, bool open_now,
+				       const struct pa_delta *d)
+{
+	u64 v = total > snap ? total - snap : 0;
+	u64 idle = (u64)d->idle_windows * d->window_ms * NSEC_PER_MSEC;
+	u64 cap = (u64)d->elapsed_ms * NSEC_PER_MSEC;
+
+	if (open_now)
+		v = v > idle ? v - idle : 0;
+	return v < cap ? v : cap;
 }
 
 static inline u32 pa_s2_period(struct pa_policy_state *ps,
