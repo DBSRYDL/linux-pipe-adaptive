@@ -64,7 +64,8 @@ mkdir -p "$IR/bin" "$IR/dev" "$IR/proc" "$IR/sys"
 cp "${ADAPT_BUSYBOX:-$(command -v busybox)}" "$IR/bin/busybox"
 cp "$ROOT/tools/adapt/initramfs/init" "$IR/init"
 chmod +x "$IR/init" "$IR/bin/busybox"
-for name in pipe_common_smoke pipe_constraint pipe_policy_smoke pipe_resize; do
+for name in pipe_common_smoke pipe_constraint pipe_policy_smoke pipe_resize \
+    pipe_console_drain; do
     gcc -O2 -Wall -Wextra -Werror -static -o "$IR/bin/$name" \
         "$ROOT/tools/adapt/tests/$name.c"
 done
@@ -82,7 +83,7 @@ timeout "${ADAPT_TIMEOUT:-300}" qemu-system-x86_64 "${ACCEL[@]}" \
     -kernel "$B/arch/x86/boot/bzImage" -initrd "$B/initramfs.cpio.gz" \
     -append "console=ttyS0 panic=-1 oops=panic adapt.selftest=$SELFTEST" \
     -m 1G -smp 4,sockets=4,cores=1,threads=1 -no-reboot -display none -monitor none -serial stdio \
-    > "$LOG" 2>&1
+    < /dev/null > "$LOG" 2>&1
 STATUS=$?
 set -e
 cp "$LOG" "$B/qemu.log"
