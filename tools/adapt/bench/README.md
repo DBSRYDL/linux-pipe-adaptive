@@ -81,7 +81,7 @@ bash tools/adapt/bench/run_bench.sh smoke --allow-tcg
 | `adaptive-G<g>-S<s>` | `pipe-adaptive=1`, grow·shrink 인덱스, `min-slots=16`, `max-slots=256` (11/24 결정), window 100 ms |
 | `adaptive-G<g>-S<s>-r<min>-<max>` | 같은 것을 `--min-slots`·`--max-slots`로 준 범위에서. 이름이 다르므로 요약에서 보통 조건쌍과 따로 묶인다. `-r16-16`은 판단과 신호 수집은 돌지만 크기가 바뀌지 않는 설정이다 |
 
-조건쌍 실행의 CSV에는 `# min_slots=`, `# max_slots=` 줄이 들어간다(기본 범위일 때도).
+조건쌍 실행의 CSV에는 그 실행의 설정이 `#` 줄로 들어간다: `grow`, `shrink`, `min_slots`, `max_slots`, `window_ms`, `params`. 옵션을 주지 않아 기본값으로 돈 실행에도 남는다.
 
 W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프로그램을 fork/exec하므로 LD_PRELOAD shim이나 `init-slots`가 필요 없다 (#14의 `pipewrap`을 `pipebench`에 합쳤다).
 
@@ -107,6 +107,7 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 - W1의 1 GiB 실행은 고정 1 MiB · 다른 코어에서 0.3초에 끝난다(3388 MiB/s, 12/01 확인 측정). 100 ms window 3개 분량이라 adaptive는 커지는 도중의 구간만 재게 된다. `64k-long`은 같은 조건에서 약 12초가 되도록 40 GiB로 잡았다. 판정은 `64k-long`으로 하고 1 GiB 실행은 참고값으로 남긴다(#22).
 - reader는 64 KiB씩 읽는다. plan의 `run` 줄마다 `--rbuf 64k`를 적어 두므로 `pipebench`의 기본값이 바뀌어도 정의는 그대로다. 5.4의 `pipe_read()`는 기다리는 writer가 있으면 읽기를 이어 가므로, 읽기 버퍼가 burst만큼 크면 burst 전체를 read 한 번에 가져가서 pipe 크기 효과가 사라진다. 첫 측정(11/30)은 1 MiB 버퍼였고 W3-burst에서 64 KiB와 1 MiB가 똑같이 나왔다. 읽기 크기가 결과를 얼마나 바꾸는지 보려고 W1만 1 MiB 버퍼로 한 벌 더 잰다(`-r1m`).
 - W3-E는 전송량이 아니라 시간으로 끝난다. 한가한 구간에도 느린 흐름을 유지하는 이유는 lazy shrink가 I/O가 들어올 때만 pipe를 보기 때문이다. I/O가 완전히 끊기면 어떤 shrink 조건도 줄이지 못하고, 그 경우는 W5가 본다. 한 번이 75초이고 그 안에 한가한 구간이 3개 있어서 warm-up 없이 3회만 돈다(`--reps`를 더 크게 줘도 3회). 처리량 컬럼은 바쁜 구간의 값이다.
+- W3-E의 한가한 구간은 pipe를 채우지 않아야 한다(2 MiB/s × 15 ms 정지 ≈ 30 KiB). 확인은 CSV의 `idle_full_waits`로 한다. 한가한 구간마다 debugfs `signal/full_waits`가 늘어난 횟수이고 0이어야 한다. 이 카운터는 adaptive가 켜져 있을 때만 세므로 고정 크기 실행에서는 `-`다.
 - W3-E에서는 벤치가 10 ms마다 `F_GETPIPE_SZ`로 pipe의 실제 크기를 읽는다. resize 요청이나 반환값이 아니라 실제 크기로 판정하기 위해서다(shrink는 보류되거나 덜 줄어들 수 있다, #22). 이 호출은 pipe mutex를 잠깐 잡는다. 초당 100번이라 영향은 작지만 다른 워크로드에는 넣지 않았다.
 - W5의 burst는 pipe 250개를 묶어 한 블록(64 KiB)씩 돌아가며 보낸다(`--group`). 한 pipe씩 차례로 보내면 burst가 1 ms 남짓에 끝나 정책이 판단할 틈이 없다. 스트리밍 구간은 reader가 burst를 다 읽은 뒤에 시작한다.
 - W5 reader의 `--rwork-us 20`은 정의의 일부다. reader를 약 200 MiB/s로 묶어 두어 pipe가 찬 상태로 유지되고, burst 구간의 길이가 reader 속도로 정해진다. pipe당 256 KiB였던 버전 2에서 burst 구간은 모든 설정에서 1.35초(묶음 하나에 약 0.34초)였고 adaptive는 pipe마다 정확히 한 번(16 → 32 slot) 커졌다(#23). 판단이 두 번 이상 일어나도록 버전 3에서 512 KiB로 늘렸다. burst 크기, 묶음 크기, 이 값 중 하나라도 바꾸면 버전을 올린다.
@@ -147,16 +148,30 @@ W6도 같은 방식이다. `pipebench exec`가 pipe를 직접 만들고 두 프�
 
 #14에서 정한 위 16개 뒤에 다섯 개를 덧붙였다: `elapsed_ms`, `bytes`, `reserved_end_slots`, `reserved_src`, `write_ms`(writer가 `write()` 안에서 보낸 시간).
 
-그 뒤의 일곱 개는 시간 구간이 있는 워크로드(W3-E)의 값이고, 다른 워크로드에서는 0과 빈칸이다. 이 컬럼이 없는 예전 CSV도 `summary`가 그대로 읽는다.
+그 뒤의 열한 개는 시간 구간이 있는 워크로드(W3-E)의 값이고, 다른 워크로드에서는 0과 빈칸이다. 이 컬럼이 없는 예전 CSV도 `summary`가 그대로 읽는다.
+
+구간마다 값이 하나씩 있는 컬럼은 `;`로 이어 쓴다. W3-E는 구간이 3개라 값이 3개다. #22의 shrink 지표는 한가한 구간 하나하나에 대한 값이다. 세 구간은 서로 독립이 아니어서(S2는 다시 커진 뒤 backoff가 걸린다) 평균으로 합치면 어느 구간에서 못 돌아왔는지가 사라진다.
+
+| 컬럼 | 의미 | 예 |
+|---|---|---|
+| `busy_MBps` | 바쁜 구간별 처리량. 줄인 뒤 다시 바빠질 때의 손해를 본다 | `37.00;36.00;35.00` |
+| `idle_start_slots` | 한가한 구간이 시작될 때의 크기 | `256;256;256` |
+| `idle_back_ms` | 한가한 구간이 시작된 뒤 16 slot에 도달하기까지의 시간. 시작할 때 이미 16 slot이면 0, 끝까지 못 가면 `-` | `4010;8020;-` |
+| `idle_end_slots` | 한가한 구간이 끝날 때의 크기. 미도달 구간의 끝 크기가 여기 남는다 | `16;16;64` |
+| `idle_slot_s` | 한가한 구간의 크기 적분 (slot × 초) | `739.7;1394.2;1856.0` |
+| `idle_changes` | 한가한 구간 안에서 크기가 바뀐 시각. `구간 시작부터의 ms:slot 수`를 `\|`로 잇고, 바뀌지 않았으면 `-`. 구간당 24개를 넘으면 `...`로 끝난다 | `1200:128\|2400:64\|4010:16;2000:128\|8020:16;2000:128\|10000:64` |
+| `idle_full_waits` | 한가한 구간 동안 writer가 자리를 기다린 횟수 (0이어야 함). adaptive가 꺼져 있으면 `-` | `0;0;0` |
+| `timeline` | 실행 전체에서 크기가 바뀐 시각과 구간 경계. `;`로 구분한 `ms:값`이고 값이 숫자면 그때의 slot 수, `B`·`I`·`E`는 바쁜 구간 시작·한가한 구간 시작·끝. 256개를 넘으면 `...`로 끝난다 | |
+
+시각은 모두 10 ms 표본의 것이라 그만큼의 오차가 있다. 표본 버퍼가 차면(예상 표본 수의 2배가 넘으면) 그 반복은 실패로 끝나고 CSV가 만들어지지 않는다.
+
+나머지 세 개는 실행 전체를 pipesim E와 같은 정의로 합친 값이다. pipesim 표와 견줄 때만 쓰고, 판정은 위의 구간별 값으로 한다.
 
 | 컬럼 | 의미 |
 |---|---|
-| `idle_avg_slots` | 한가한 구간 동안 pipe 크기의 시간 평균 |
-| `idle_slot_s` | 같은 구간의 크기 적분 (slot × 초, 세 구간의 합) |
-| `idle_back_ms` | 한가한 구간이 시작된 뒤 16 slot으로 돌아오기까지 걸린 시간의 구간 평균. 시작할 때 이미 16 slot이면 0, 끝까지 못 돌아온 구간은 구간 길이로 센다 (pipesim E와 같은 정의) |
-| `idle_back_miss` | 끝까지 16 slot으로 돌아오지 못한 구간 수 |
-| `idle_start_slots`, `idle_end_slots` | 한가한 구간이 시작될 때와 끝날 때의 크기 (구간 평균) |
-| `timeline` | 크기가 바뀐 시각과 구간 경계. `;`로 구분한 `ms:값`이고 값이 숫자면 그때의 slot 수, `B`·`I`·`E`는 바쁜 구간 시작·한가한 구간 시작·끝. 시각은 10 ms 표본의 것이라 그만큼의 오차가 있다. 256개를 넘으면 `...`로 끝난다 |
+| `idle_avg_slots` | 한가한 구간 전체에서 크기의 시간 평균 |
+| `idle_back_mean_ms` | 16 slot 도달 시간의 구간 평균. 못 돌아온 구간은 구간 길이로 센다 |
+| `idle_back_miss` | 끝까지 못 돌아온 구간 수 |
 
 예약 용량은 debugfs `total_slots`에서 벤치가 pipe를 만들기 직전 값을 뺀 것이다 (`reserved_src=total_slots`). `total_slots`가 없는 vanilla 커널은 크기가 고정이므로 pipe들의 `F_GETPIPE_SZ` 합을 쓴다 (`reserved_src=getpipe_sz`). `peak_total_slots`는 부팅 후 최댓값이라 실행별 값으로 쓸 수 없어서 표본의 최댓값을 쓴다. 10 ms보다 짧은 순간 최댓값은 놓칠 수 있다.
 
@@ -170,7 +185,7 @@ python3 tools/adapt/bench/analyze.py summary results/baseline-*.csv results/poli
 
 비교할 `fixed1m` 행은 **같은 커널, 같은 워크로드 정의 버전**으로 잰 같은 워크로드·variant·pin에서만 찾는다. 커널은 CSV의 `kernel_source_commit` 줄로 구분하므로, 위처럼 `baseline-*.csv`에 main과 vanilla가 같이 걸려도 두 baseline이 섞이지 않고 조건쌍 결과는 자기 커널의 baseline과 비교된다. 그 커널의 `fixed1m`이 없으면 비율 칸을 비우고 알려 준다. TCG로 만든 CSV는 커널 이름에 `-tcg`가 붙어 KVM 결과의 기준으로 쓰이지 않는다. `--tag`로 잰 CSV도 같은 tag끼리만 비교된다.
 
-W3-E의 행이 있으면 표가 하나 더 나온다: 바쁜 구간 처리량, 한가한 구간의 평균 크기와 slot × 초, 16 slot으로 돌아오기까지의 시간(중앙값과 최댓값), 돌아오지 못한 구간 수 / 전체 구간 수, 구간 시작·끝 크기.
+W3-E의 행이 있으면 표가 하나 더 나온다. 한가한 구간마다 한 줄이고(1·2·3번째), 그 구간 앞의 바쁜 구간 처리량, 시작 크기, 16 slot 도달 시간(도달한 반복의 중앙값과 최솟값–최댓값), 못 돌아온 반복 수 / 반복 수, 끝 크기, slot × 초, full 대기 횟수가 나온다. 구간마다 n은 반복 수(3)다. 세 구간을 묶어 9로 세지 않는다. 마지막 `all` 줄은 pipesim E와 같은 정의로 실행 전체를 합친 값이다.
 
 `extract`는 로그가 온전하지 않으면 CSV를 만들지 않는다: `BENCH_DONE`이 없거나, 실패한 실행이 있거나, 필드 수가 다른 줄이 있거나, plan이 약속한 줄 수와 다르거나, 커널 경고가 있을 때.
 

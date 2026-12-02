@@ -3,6 +3,8 @@
 """Host-side checks for the [5] plan generator and result parser."""
 import importlib.util
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
 
@@ -41,15 +43,36 @@ def build(*argv):
 
 
 # the columns timed workloads added; older files end at write_ms
-HEADER2 = HEADER + (',idle_avg_slots,idle_slot_s,idle_back_ms,idle_back_miss,'
-                    'idle_start_slots,idle_end_slots,timeline')
+TIMED = ('busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,'
+         'idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,'
+         'idle_changes,idle_full_waits,timeline')
+HEADER2 = HEADER + ',' + TIMED
 TIMELINE = '0:16;0:B;800:64;10001:I;14010:16;25000:B;35000:I;50000:E'
 
 
-def timed_row(config, rep, mbps, idle=(0, 0, 0, 0, 0, 0), timeline=''):
-    values = ','.join(str(v) for v in idle)
+def timed_row(config, rep, mbps, **phases):
+    """A W3-E row; keyword arguments replace the per-phase columns."""
+    cols = dict.fromkeys(TIMED.split(','), '')
+    cols.update(idle_avg_slots=0, idle_back_mean_ms=0, idle_back_miss=0)
+    cols.update(phases)
     return (f'{config},W3,E,diff,{rep},{mbps},0.00,0,16,16,2,2,0,0,750,0,'
-            f'75000.0,1048576,16,total_slots,1.0,{values},{timeline}')
+            f'75000.0,1048576,16,total_slots,1.0,'
+            + ','.join(str(cols[c]) for c in TIMED.split(',')))
+
+
+# S2-like: back after 4 s and 8 s, the third idle phase ends at 64 slots
+BACKOFF = dict(busy_MBps='37.0;36.0;35.0', idle_avg_slots=88.7,
+               idle_back_mean_ms=9010, idle_back_miss=1,
+               idle_start_slots='256;256;256', idle_back_ms='4010;8020;-',
+               idle_end_slots='16;16;64', idle_slot_s='739.7;1394.2;1856.0',
+               idle_changes='1200:128|4010:16;8020:16;2000:128|10000:64',
+               idle_full_waits='0;0;2', timeline=TIMELINE)
+NEVER = dict(busy_MBps='38.0;38.0;38.0', idle_avg_slots=256,
+             idle_back_mean_ms=15000, idle_back_miss=3,
+             idle_start_slots='256;256;256', idle_back_ms='-;-;-',
+             idle_end_slots='256;256;256', idle_slot_s='3840.0;3840.0;3840.0',
+             idle_changes='-;-;-', idle_full_waits='-;-;-',
+             timeline='0:256;0:B;10000:I')
 
 
 class PlanTest(unittest.TestCase):
@@ -153,6 +176,27 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(name('baseline', '--only', 'W1')[0], 'baseline')
         self.assertEqual(name('smoke')[0], 'smoke')
 
+    def test_settings_are_recorded_with_their_defaults(self):
+        """handoff 5 9-2: window and params must be in every pair CSV."""
+        args = plan.parser().parse_args(['pair', '--grow', '4'])
+        plan.build(args)
+        self.assertEqual(plan.settings(args), {
+            'grow': 4, 'shrink': 1, 'min_slots': 16, 'max_slots': 256,
+            'window_ms': 100, 'params': '0 0 0 0'})
+        args = plan.parser().parse_args(
+            ['pair', '--grow', '5', '--shrink', '2', '--window-ms', '50',
+             '--params', '10 1000 0 0'])
+        lines, _ = plan.build(args)
+        got = plan.settings(args)
+        self.assertEqual((got['window_ms'], got['params']),
+                         (50, '10 1000 0 0'))
+        # the same values the guest is told to set
+        self.assertIn('sysctl pipe-adaptive-window-ms 50', lines)
+        self.assertIn('sysctl pipe-adaptive-params 10 1000 0 0', lines)
+        base = plan.parser().parse_args(['baseline'])
+        plan.build(base)
+        self.assertEqual(plan.settings(base), {})
+
     def test_other_slot_range_gets_its_own_names(self):
         """#23 B-4: min = max = 16 keeps deciding but cannot resize."""
         args = plan.parser().parse_args(
@@ -213,23 +257,69 @@ class TimelineTest(unittest.TestCase):
         return log(rows).replace(HEADER, HEADER2)
 
     def test_timed_rows(self):
-        rows = [timed_row('fixed1m', 1, 38.0, (256, 11520, 15000, 3, 256,
-                                              256), '0:256;0:B;10000:I'),
+        rows = [timed_row('fixed1m', 1, 38.0, **NEVER),
+                timed_row('adaptive-G2-S2', 1, 36.0, **BACKOFF),
                 timed_row('fixed64k', 1, 26.0)]
-        header, data, _ = analyze.extract(self.log2(rows), 2)
-        self.assertEqual((len(header), len(data)), (28, 2))
-        self.assertEqual(data[0][-1], '0:256;0:B;10000:I')
-        self.assertEqual(data[1][-1], '')
+        header, data, _ = analyze.extract(self.log2(rows), 3)
+        self.assertEqual((len(header), len(data)), (32, 3))
+        got = dict(zip(header, data[1]))
+        # #22: every idle phase keeps its own values
+        self.assertEqual(got['idle_back_ms'], '4010;8020;-')
+        self.assertEqual(got['idle_end_slots'], '16;16;64')
+        self.assertEqual(analyze.phased(got['idle_back_ms']),
+                         [4010, 8020, None])
+        self.assertEqual(data[2][-1], '')
 
-    def test_damaged_timeline_is_rejected(self):
-        for bad in ('0:16;0:B;80[   4.2] x', '0:16;;3:I', '0:Q', 'B'):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
+    def test_damaged_phase_columns_are_rejected(self):
+        bad = [('timeline', '0:16;0:B;80[   4.2] x'),
+               ('timeline', '0:16;;3:I'), ('timeline', '0:Q'),
+               ('idle_back_ms', '4010;80[  4.2] x;-'),
+               ('idle_back_ms', '4010;;-'), ('idle_end_slots', '16;x'),
+               ('idle_changes', '1200:128|;-'), ('idle_changes', '1200|16'),
+               ('busy_MBps', '37.0;36.')]
+        for name, value in bad:
+            with self.subTest(name=name, value=value), \
+                    self.assertRaises(ValueError):
                 analyze.extract(self.log2(
-                    [timed_row('fixed64k', 1, 26.0, timeline=bad),
-                     timed_row('fixed64k', 2, 26.0)]), 2)
-        ok = '0:16;5:32;' * 100 + '9:E;...'
-        analyze.extract(self.log2([timed_row('fixed64k', 1, 26.0,
-                                             timeline=ok)]), 1)
+                    [timed_row('fixed64k', 1, 26.0, **{name: value})]), 1)
+        ok = dict(timeline='0:16;5:32;' * 100 + '9:E;...',
+                  idle_changes='1:32|2:16|...;-;3:64')
+        analyze.extract(self.log2([timed_row('fixed64k', 1, 26.0, **ok)]), 1)
+
+    @unittest.skipUnless(shutil.which('gcc'), 'needs gcc')
+    def test_pipebench_reports_each_idle_phase(self):
+        """PR #26 review: the third idle phase never gets back to 16 slots.
+
+        pipebench selftest runs its phase arithmetic on a made-up run:
+        three 15 s idle phases that start at 256 slots; back at 16 slots
+        after 4.01 s and 8.02 s, and never in the third, which ends at 64.
+        """
+        with tempfile.TemporaryDirectory() as d:
+            exe = str(Path(d) / 'pipebench')
+            subprocess.run(['gcc', '-O2', '-Wall', '-Wextra', '-Werror',
+                            '-o', exe, str(BENCH / 'pipebench.c')],
+                           check=True)
+            out = subprocess.run([exe, 'selftest'], check=True,
+                                 capture_output=True, text=True).stdout
+        header, row = [l.split(',') for l in out.splitlines()]
+        self.assertEqual(','.join(header), HEADER2)
+        got = dict(zip(header, row))
+        self.assertEqual(got['idle_start_slots'], '256;256;256')
+        self.assertEqual(got['idle_back_ms'], '4010;8020;-')
+        self.assertEqual(got['idle_end_slots'], '16;16;64')
+        self.assertEqual(got['idle_slot_s'], '739.7;1394.2;1856.0')
+        self.assertEqual(got['idle_changes'], '1200:128|2400:64|4010:16;'
+                         '2000:128|8020:16;2000:128|10000:64')
+        self.assertEqual(got['idle_full_waits'], '0;0;2')
+        self.assertEqual(got['busy_MBps'], '37.00;36.00;35.00')
+        self.assertEqual(got['throughput_MBps'], '36.00')
+        # the pipesim E numbers: the phase never back counts its 15 s
+        self.assertEqual((got['idle_back_mean_ms'], got['idle_back_miss'],
+                          got['idle_avg_slots']), ('9010', '1', '88.7'))
+        self.assertTrue(got['timeline'].startswith('0:B;0:16;1000:256;'))
+        self.assertTrue(got['timeline'].endswith(';70000:64;75000:E'))
+        # and the row is one the result parser takes
+        analyze.extract(log([','.join(row)]).replace(HEADER, HEADER2), 1)
 
 
 class SummaryTest(unittest.TestCase):
@@ -292,29 +382,45 @@ class SummaryTest(unittest.TestCase):
     def test_idle_phases_of_a_timed_workload(self):
         meta = {'kernel_source_commit': 'kkkk111', 'accel': 'kvm',
                 'workloads': '3'}
-        pair = [(40, 600, 4000, 0, 64, 16), (48, 720, 6000, 0, 128, 16),
-                (88, 1320, 12000, 2, 128, 64)]
+        # second repetition: back later in phase 1, not at all in phase 2
+        late = dict(BACKOFF, idle_back_ms='5010;-;-', idle_back_miss=2,
+                    idle_end_slots='16;32;64', busy_MBps='37.4;30.0;35.0')
+        third = dict(BACKOFF, idle_back_ms='4510;8030;-')
         with tempfile.TemporaryDirectory() as d:
             files = [
                 self.write(d, 'b.csv', meta, [
-                    timed_row('fixed1m', 1, 38.0,
-                              (256, 7680, 15000, 2, 256, 256), TIMELINE)],
-                    HEADER2),
+                    timed_row('fixed1m', 1, 38.0, **NEVER)], HEADER2),
                 self.write(d, 'p.csv', meta, [
-                    timed_row('adaptive-G2-S1', i, 36.0 + i, v, TIMELINE)
-                    for i, v in enumerate(pair, 1)], HEADER2)]
+                    timed_row('adaptive-G2-S2', 1, 36.0, **BACKOFF),
+                    timed_row('adaptive-G2-S2', 2, 34.0, **late),
+                    timed_row('adaptive-G2-S2', 3, 36.0, **third)],
+                    HEADER2)]
             items = analyze.summarize(analyze.load(files))
         ref, got = items
-        self.assertTrue(got['timed'])
-        self.assertEqual((got['idle_avg_slots'], got['idle_back_ms'],
-                          got['idle_back_max']), (48, 6000, 12000))
-        # two of the six idle phases never got back to 16 slots
-        self.assertEqual((got['idle_miss'], got['idle_phases']), (2, 6))
-        self.assertEqual((ref['idle_miss'], ref['idle_phases']), (2, 2))
+        one, two, three = got['phases']
+        # each idle phase by itself, over the three repetitions
+        self.assertEqual((one['back'], one['back_min'], one['back_max'],
+                          one['miss'], one['n']), (4510, 4010, 5010, 0, 3))
+        self.assertEqual((two['back'], two['miss']), (8025, 1))
+        self.assertEqual((three['back'], three['miss'], three['end']),
+                         (None, 3, 64))
+        self.assertEqual(two['end'], 16)
+        self.assertEqual(three['waits'], 2)
+        # the busy phase before it, against the same phase of fixed 1 MiB
+        self.assertAlmostEqual(two['busy_pct'], 100 * 36 / 38)
+        # the whole run: 4 of the 9 idle phases never got back
+        self.assertEqual((got['idle_miss'], got['idle_phases']), (4, 9))
+        self.assertEqual((ref['idle_miss'], ref['idle_phases']), (3, 3))
         text = analyze.idle_table(items, 'fixed1m')
-        self.assertIn('| 38.0 | 100% | 48.0 | 720 | 6000 (12000) | 2/6 '
-                      '| 128 | 16 |', text)
-        self.assertIn('| 256.0 | 7680 | 15000 (15000) | 2/2 |', text)
+        self.assertIn('| adaptive-G2-S2 | W3 | E | diff | 1 | 3 | 37.0 '
+                      '| 97% | 256 | 4510 (4010-5010) | 0/3 | 16 | 740 '
+                      '| 0 |', text)
+        self.assertIn('| diff | 3 | 3 | 35.0 | 92% | 256 | - | 3/3 | 64 '
+                      '| 1856 | 2 |', text)
+        self.assertIn('| diff | all | 3 | 36.0 | 95% | avg 88.7 '
+                      '| mean 9010 | 4/9 | - | 3990 | - |', text)
+        self.assertIn('| fixed1m | W3 | E | diff | 1 | 1 | 38.0 | 100% '
+                      '| 256 | - | 1/1 | 256 | 3840 | - |', text)
 
     def test_tagged_repeat_is_not_pooled(self):
         """#23 B-5: a repeat in another boot stays a separate group."""

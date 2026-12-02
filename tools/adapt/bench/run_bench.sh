@@ -173,10 +173,11 @@ META=(--meta "kernel_commit=$COMMIT" --meta "kernel_source_commit=$KSRC"
       --meta "host_cpu_maxmhz=${MAXMHZ:-unknown}"
       --meta "qemu=$(qemu-system-x86_64 --version | head -n 1)"
       --meta "guest=${BENCH_MEM:-4G} smp 4,sockets=4,cores=1,threads=1")
-# range of the adaptive config, also when it is the default one
-RANGE=$(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --range)
-[ -z "$RANGE" ] || META+=(--meta "min_slots=${RANGE% *}"
-                          --meta "max_slots=${RANGE#* }")
+# what the adaptive config ran with, also where it is the default: grow,
+# shrink, min_slots, max_slots, window_ms, params
+while IFS= read -r setting; do
+    [ -z "$setting" ] || META+=(--meta "$setting")
+done < <(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --meta)
 [ -z "$TAG" ] || META+=(--meta "tag=$TAG")
 [ "$ACCEL" = kvm ] || META+=(--meta "WARNING=tcg run, not a measurement")
 python3 "$BENCH/analyze.py" extract "$LOG" --out "$OUT" --rows "$ROWS" \

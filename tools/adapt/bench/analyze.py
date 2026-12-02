@@ -16,8 +16,10 @@ own kernel's baseline. The workloads line (plan.py WORKLOADS, 1 if absent)
 keeps results from before and after a workload change apart in the same way,
 and so does a tag line (run_bench.sh --tag, a repeat in another boot).
 
-Rows of a timed workload (W3-E) also get a second table: the size of the pipe
-in the idle phases and how long it took to shrink back.
+Rows of a timed workload (W3-E) also get a second table, one line per idle
+phase: the size of the pipe when the phase began and ended and how long it
+took to shrink back. The phases are not pooled: an S2 pipe that grew again
+backs off, so the third idle phase is not a repeat of the first (#22).
 """
 import argparse
 import csv
@@ -28,9 +30,17 @@ from pathlib import Path
 
 ROW = 'BENCH_ROW,'
 KEY = ('config', 'workload', 'variant', 'pin')
-TEXT = KEY + ('reserved_src', 'timeline')
+# one value per phase, joined by ';'; '-' = none (never back, not counted)
+PHASED = ('busy_MBps', 'idle_start_slots', 'idle_back_ms', 'idle_end_slots',
+          'idle_slot_s', 'idle_full_waits')
+TEXT = KEY + ('reserved_src', 'timeline', 'idle_changes') + PHASED
+_VALUE = r'(-|\d+(\.\d+)?)'
+_CHANGES = r'(-|\d+:\d+(\|\d+:\d+)*(\|\.\.\.)?)'
+FORMS = dict.fromkeys(PHASED, rf'({_VALUE}(;{_VALUE})*)?')
 # "ms:slots" for a size change, "ms:B|I|E" for a busy / idle phase / the end
-TIMELINE = r'(\d+:(\d+|[BIE])(;|$))*(\.\.\.)?'
+FORMS['timeline'] = r'(\d+:(\d+|[BIE])(;|$))*(\.\.\.)?'
+# per idle phase the changes as "ms since the phase began:slots|..."
+FORMS['idle_changes'] = rf'({_CHANGES}(;{_CHANGES})*)?'
 BAD = (r'BUG:|WARNING:|KASAN:|INFO: possible|Kernel panic|Oops:|'
        r'general protection fault|sleeping function called from invalid '
        r'context|invalid opcode|possible circular locking')
@@ -62,8 +72,8 @@ def extract(text, expect_rows=None):
         for name, value in zip(header, row):
             if name not in TEXT:
                 float(value)    # ValueError on console noise inside a row
-            elif name == 'timeline' and not re.fullmatch(TIMELINE, value):
-                raise ValueError(f'damaged timeline: {value[:60]}')
+            elif name in FORMS and not re.fullmatch(FORMS[name], value):
+                raise ValueError(f'damaged {name}: {value[:60]}')
         rows.append(row)
     if expect_rows is not None and len(rows) != expect_rows:
         raise ValueError(f'{len(rows)} rows, the plan has {expect_rows}')
@@ -113,6 +123,32 @@ def iqr(values):
     return q[2] - q[0]
 
 
+def phased(value):
+    """'4010;8020;-' -> [4010.0, 8020.0, None]."""
+    return [None if v == '-' else float(v) for v in value.split(';') if v]
+
+
+def phase_items(timed):
+    """One dict per idle phase, over the repetitions of a timed workload."""
+    cols = {name: [phased(r[name]) for r in timed] for name in PHASED}
+    out = []
+    for j in range(min(len(v) for v in cols['idle_back_ms'])):
+        at = lambda name: [v[j] for v in cols[name]]
+        med = lambda name: statistics.median(at(name))
+        back = [v for v in at('idle_back_ms') if v is not None]
+        waits = [v for v in at('idle_full_waits') if v is not None]
+        out.append({
+            'busy': med('busy_MBps'), 'start': med('idle_start_slots'),
+            'end': med('idle_end_slots'), 'slot_s': med('idle_slot_s'),
+            # of the repetitions that did get back; the others are 'miss'
+            'back': statistics.median(back) if back else None,
+            'back_min': min(back, default=None),
+            'back_max': max(back, default=None),
+            'miss': len(timed) - len(back), 'n': len(timed),
+            'waits': max(waits, default=None)})
+    return out
+
+
 def summarize(rows, ref='fixed1m'):
     """One dict per (kernel, config, workload, variant, pin), first-seen order.
 
@@ -146,13 +182,15 @@ def summarize(rows, ref='fixed1m'):
         item['timed'] = bool(timed)
         if timed:
             tnum = lambda name: [float(r[name]) for r in timed]
-            for short in ('idle_avg_slots', 'idle_slot_s', 'idle_back_ms',
-                          'idle_start_slots', 'idle_end_slots'):
-                item[short] = statistics.median(tnum(short))
-            item['idle_back_max'] = max(tnum('idle_back_ms'))
+            item['phases'] = phase_items(timed)
+            # the whole run, defined as in pipesim E
+            item['idle_avg_slots'] = statistics.median(tnum('idle_avg_slots'))
+            item['idle_back_mean_ms'] = statistics.median(
+                tnum('idle_back_mean_ms'))
             item['idle_miss'] = int(sum(tnum('idle_back_miss')))
-            item['idle_phases'] = sum(r['timeline'].count(':I')
-                                      for r in timed)
+            item['idle_phases'] = len(timed) * len(item['phases'])
+            item['idle_slot_s'] = statistics.median(
+                [sum(phased(r['idle_slot_s'])) for r in timed])
         out.append(item)
     same = lambda i: (i['kernel'],) + tuple(i[k] for k in KEY[1:])
     base = {same(i): i for i in out if i['config'] == ref}
@@ -164,6 +202,11 @@ def summarize(rows, ref='fixed1m'):
                            if b and b['p99'] else None)
         item['res_pct'] = (100 * item['res_avg'] / b['res_avg']
                            if b and b['res_avg'] else None)
+        for j, phase in enumerate(item.get('phases', [])):
+            same_phase = b['phases'][j:j + 1] if b and b['timed'] else []
+            phase['busy_pct'] = (100 * phase['busy'] / same_phase[0]['busy']
+                                 if same_phase and same_phase[0]['busy']
+                                 else None)
     return out
 
 
@@ -192,24 +235,35 @@ def table(items, ref, x=None):
 
 
 def idle_table(items, ref):
-    """Timed workloads: the pipe's size in the idle phases (#22)."""
+    """Timed workloads: every idle phase by itself, then the whole run."""
     items = [i for i in items if i['timed']]
     if not items:
         return ''
     pct = lambda v: '-' if v is None else f'{v:.0f}%'
-    lines = ['', f'| kernel | config | workload | variant | pin | n'
-             f' | busy MiB/s | vs {ref} | idle avg slots | slot-s'
-             ' | back to 16 slots, ms (max) | never back | idle start'
-             ' | idle end |', '|' + '---|' * 14]
+    num = lambda v: '-' if v is None else f'{v:.0f}'
+    lines = ['', '| kernel | config | workload | variant | pin | idle phase'
+             f' | n | busy MiB/s before it | vs {ref} | start slots'
+             ' | back to 16 slots, ms (min-max) | never back | end slots'
+             ' | slot-s | full waits (max) |', '|' + '---|' * 15]
     for i in items:
+        head = (f"| {i['kernel']} | {i['config']} | {i['workload']}"
+                f" | {i['variant']} | {i['pin']}")
+        for j, p in enumerate(i['phases'], 1):
+            spread = ('' if p['back'] is None else
+                      f" ({num(p['back_min'])}-{num(p['back_max'])})")
+            lines.append(
+                f"{head} | {j} | {p['n']} | {p['busy']:.1f}"
+                f" | {pct(p['busy_pct'])} | {num(p['start'])}"
+                f" | {num(p['back'])}{spread} | {p['miss']}/{p['n']}"
+                f" | {num(p['end'])} | {p['slot_s']:.0f}"
+                f" | {num(p['waits'])} |")
+        # as pipesim E reports it: a phase never back counts 15 s
         lines.append(
-            f"| {i['kernel']} | {i['config']} | {i['workload']}"
-            f" | {i['variant']} | {i['pin']} | {i['reps']}"
-            f" | {i['mbps']:.1f} | {pct(i['mbps_pct'])}"
-            f" | {i['idle_avg_slots']:.1f} | {i['idle_slot_s']:.0f}"
-            f" | {i['idle_back_ms']:.0f} ({i['idle_back_max']:.0f})"
-            f" | {i['idle_miss']}/{i['idle_phases']}"
-            f" | {i['idle_start_slots']:.0f} | {i['idle_end_slots']:.0f} |")
+            f"{head} | all | {i['reps']} | {i['mbps']:.1f}"
+            f" | {pct(i['mbps_pct'])} | avg {i['idle_avg_slots']:.1f}"
+            f" | mean {i['idle_back_mean_ms']:.0f}"
+            f" | {i['idle_miss']}/{i['idle_phases']} | -"
+            f" | {i['idle_slot_s']:.0f} | - |")
     return '\n'.join(lines)
 
 

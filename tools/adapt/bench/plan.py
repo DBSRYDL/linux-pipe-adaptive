@@ -111,6 +111,19 @@ def slot_range(args):
     return args.min_slots, args.max_slots
 
 
+def settings(args):
+    """What the adaptive config of this plan runs with, defaults included.
+
+    The CSV gets one '#' line per item: a file must say how it was measured
+    also when no option was given (handoff 5 section 9-2, #23 B-4).
+    """
+    if args.grow is None:
+        return {}
+    return {'grow': args.grow, 'shrink': args.shrink,
+            'min_slots': args.min_slots, 'max_slots': args.max_slots,
+            'window_ms': args.window_ms, 'params': args.params}
+
+
 def range_tag(args):
     """'' for the agreed range, else '-r<min>-<max>'.
 
@@ -239,6 +252,8 @@ def parser():
                    help='print only the workload definition version')
     p.add_argument('--range', action='store_true',
                    help='print only "MIN MAX" slots of the adaptive config')
+    p.add_argument('--meta', action='store_true',
+                   help='print only the adaptive settings as key=value lines')
     return p
 
 
@@ -249,6 +264,8 @@ if __name__ == '__main__':
         print(WORKLOADS)
     elif options.range:
         print(*(slot_range(options) or ()))
+    elif options.meta:
+        print('\n'.join(f'{k}={v}' for k, v in settings(options).items()))
     elif options.name:
         print(result_name(options))
     elif options.rows:
