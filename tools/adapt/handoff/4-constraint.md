@@ -127,7 +127,7 @@ Latest full verification: [2026-11-24 results](../results/2026-11-24/README.md).
 
 ### 12/02 수정 및 검증
 
-위 두 항목은 `fix/qemu-runner-console`에서 수정했다. main 반영은 PR 리뷰 후 진행한다.
+위 두 항목은 [PR #28](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/28)에서 수정했다.
 
 - QEMU stdin을 `/dev/null`로 고정해 timeout의 별도 process group에서 터미널 제어를
   시도하지 않게 했다.
