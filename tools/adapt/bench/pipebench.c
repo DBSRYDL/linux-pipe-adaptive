@@ -42,7 +42,8 @@
 #define DBG "/sys/kernel/debug/pipe_adapt/"
 #define PAGE 4096
 #define SAMPLE_NS 10000000LL		/* 10 ms */
-#define RBUF (1 << 20)
+/* many: bytes per write, and what the reader takes from a pipe per turn */
+#define MANY_BLOCK 65536
 
 struct opts {
 	const char *config, *label, *variant, *pin, *prefix;
@@ -50,6 +51,7 @@ struct opts {
 	int warmup, reps, header;
 	long long bytes;		/* flow: total, exec: input size */
 	long block;			/* flow: write size */
+	long rbuf;			/* flow, many: read size */
 	long wwork_us, rwork_us;	/* CPU work per 4 KiB written / read */
 	long long burst_bytes;		/* flow: pause after this many bytes */
 	long wpause_ms;
@@ -57,6 +59,7 @@ struct opts {
 	long msg;			/* pingpong: message bytes */
 	long count;			/* pingpong: round trips */
 	int pipes, active;		/* many */
+	int group;			/* many: pipes bursting together */
 	long active_ms;
 };
 
@@ -65,7 +68,7 @@ struct shared {
 	long long t_start, t_end;	/* ns */
 	long long wtime;		/* ns spent inside write() */
 	long long bytes;		/* bytes that reached the reader */
-	long long t_mid;		/* many: end of the burst phase */
+	volatile long long t_mid;	/* many: end of the burst phase */
 	long long bytes_mid;
 };
 
@@ -281,9 +284,15 @@ static void flow_writer(int fd, const struct opts *o)
 	_exit(0);
 }
 
+/*
+ * The read size matters on 5.4: pipe_read() keeps going while a writer is
+ * waiting, so a reader with a buffer as large as the burst takes the whole
+ * burst in one call and the pipe size stops mattering. 64 KiB is what cat,
+ * BusyBox and most programs use.
+ */
 static void flow_reader(int fd, const struct opts *o)
 {
-	char *buf = malloc(RBUF);
+	char *buf = malloc(o->rbuf);
 	long long got = 0, cycle;
 	ssize_t n;
 
@@ -298,7 +307,7 @@ static void flow_reader(int fd, const struct opts *o)
 			sleep_ns(o->rpause_ms * 1000000LL);
 			cycle = now_ns();
 		}
-		n = read(fd, buf, RBUF);
+		n = read(fd, buf, o->rbuf);
 		if (n <= 0)
 			break;
 		got += n;
@@ -432,31 +441,44 @@ static int run_pingpong(const struct opts *o, struct result *r)
 /* ---- many: W5 -------------------------------------------------------- */
 
 /*
- * Phase 1: every pipe carries one burst, one pipe after the other. Phase 2:
- * the first @active pipes keep streaming for @active_ms while the others stay
- * open and idle. A lazily shrinking kernel never gets to shrink the idle ones,
- * which is what reserved_end_slots shows.
+ * Phase 1: every pipe carries one burst. @group pipes burst together, one
+ * block to each in turn, so that a pipe's burst lasts @group times longer
+ * than its own data needs and spans several decision windows; one pipe after
+ * the other would be over in about a millisecond each, before any window
+ * ends. Phase 2: the first @active pipes keep streaming for @active_ms while
+ * the others stay open and idle. A lazily shrinking kernel never gets to
+ * shrink the idle ones, which is what reserved_end_slots shows.
  */
 static void many_writer(int (*p)[2], const struct opts *o)
 {
-	static char buf[65536];
-	const long max = sizeof(buf);
+	static char buf[MANY_BLOCK];
+	const long max = MANY_BLOCK;
 	long long left, end;
 	long len;
-	int i;
+	int i, g, last;
 
 	memset(buf, 'm', sizeof(buf));
 	pin(cpu_w);
 	while (!sh->go)
 		sched_yield();
 	sh->t_start = now_ns();
-	for (i = 0; i < o->pipes; i++) {
+	for (g = 0; g < o->pipes; g += o->group) {
+		last = g + o->group < o->pipes ? g + o->group : o->pipes;
 		for (left = o->burst_bytes; left > 0; left -= len) {
 			len = left < max ? left : max;
-			if (!xfer(p[i][1], buf, len, 1))
-				_exit(1);
+			for (i = g; i < last; i++)
+				if (!xfer(p[i][1], buf, len, 1))
+					_exit(1);
 		}
 	}
+	/*
+	 * A large pipe takes its whole burst without blocking, so the writer
+	 * can be here long before the reader. Start the active phase when the
+	 * reader has finished the bursts, so that it lasts @active_ms and is
+	 * measured from t_mid in every configuration.
+	 */
+	while (!sh->t_mid)
+		sleep_ns(100000);
 	end = now_ns() + o->active_ms * 1000000LL;
 	while (o->active && now_ns() < end)
 		for (i = 0; i < o->active; i++)
@@ -465,11 +487,30 @@ static void many_writer(int (*p)[2], const struct opts *o)
 	_exit(0);		/* closes every write end */
 }
 
+/* Read @len bytes in read-size pieces, with the per-4-KiB work. */
+static int many_read(int fd, char *buf, long len, const struct opts *o)
+{
+	long want;
+	ssize_t n;
+
+	for (; len > 0; len -= n) {
+		want = len < o->rbuf ? len : o->rbuf;
+		n = read(fd, buf, want);
+		if (n <= 0)
+			return 0;
+		if (o->rwork_us)
+			spin_ns(o->rwork_us * 1000LL * n / PAGE);
+	}
+	return 1;
+}
+
 static void many_reader(int (*p)[2], const struct opts *o)
 {
-	char *buf = malloc(RBUF);
+	char *buf = malloc(o->rbuf);
+	const long max = MANY_BLOCK;	/* one block of the writer */
 	long long left, got = 0;
-	int i, open_pipes;
+	long len;
+	int i, g, last, open_pipes;
 	ssize_t n;
 
 	if (!buf)
@@ -477,21 +518,21 @@ static void many_reader(int (*p)[2], const struct opts *o)
 	pin(cpu_r);
 	while (!sh->go)
 		sched_yield();
-	for (i = 0; i < o->pipes; i++) {
-		for (left = o->burst_bytes; left > 0; left -= n) {
-			n = read(p[i][0], buf, left < RBUF ? left : RBUF);
-			if (n <= 0)
-				_exit(1);
-			if (o->rwork_us)
-				spin_ns(o->rwork_us * 1000LL * n / PAGE);
+	for (g = 0; g < o->pipes; g += o->group) {
+		last = g + o->group < o->pipes ? g + o->group : o->pipes;
+		for (left = o->burst_bytes; left > 0; left -= len) {
+			len = left < max ? left : max;
+			for (i = g; i < last; i++)
+				if (!many_read(p[i][0], buf, len, o))
+					_exit(1);
 		}
 	}
-	sh->t_mid = now_ns();
 	sh->bytes_mid = (long long)o->pipes * o->burst_bytes;
+	sh->t_mid = now_ns();		/* releases the writer */
 	for (open_pipes = o->active; open_pipes > 0;) {
 		open_pipes = 0;
 		for (i = 0; i < o->active; i++) {
-			n = read(p[i][0], buf, 65536);
+			n = read(p[i][0], buf, o->rbuf);
 			if (n < 0)
 				_exit(1);
 			got += n;
@@ -687,10 +728,11 @@ static void usage(void)
 		"       pipebench gen text|tree PATH BYTES\n"
 		"  labels: --config S --label S --variant S --prefix S --header\n"
 		"  common: --size BYTES --pin same|diff|none --warmup N --reps N\n"
-		"  flow:   --bytes N --block N --wwork-us N --rwork-us N\n"
+		"  flow:   --bytes N --block N --rbuf N --wwork-us N --rwork-us N\n"
 		"          --burst-bytes N --wpause-ms N --rrun-ms N --rpause-ms N\n"
 		"  pingpong: --msg N --count N\n"
-		"  many:   --pipes N --burst-bytes N --active N --active-ms N --rwork-us N\n"
+		"  many:   --pipes N --group N --burst-bytes N --rbuf N\n"
+		"          --active N --active-ms N --rwork-us N\n"
 		"  exec:   --bytes N -- /abs/left args -- /abs/right args\n"
 		"  sizes take k, m or g\n");
 	exit(2);
@@ -700,7 +742,7 @@ enum {
 	O_CONFIG = 256, O_LABEL, O_VARIANT, O_PREFIX, O_HEADER, O_SIZE, O_PIN,
 	O_WARMUP, O_REPS, O_BYTES, O_BLOCK, O_WWORK, O_RWORK, O_BURST,
 	O_WPAUSE, O_RRUN, O_RPAUSE, O_MSG, O_COUNT, O_PIPES, O_ACTIVE,
-	O_ACTIVE_MS,
+	O_ACTIVE_MS, O_RBUF, O_GROUP,
 };
 
 static const struct option longopts[] = {
@@ -715,6 +757,7 @@ static const struct option longopts[] = {
 	{ "rpause-ms", 1, 0, O_RPAUSE }, { "msg", 1, 0, O_MSG },
 	{ "count", 1, 0, O_COUNT }, { "pipes", 1, 0, O_PIPES },
 	{ "active", 1, 0, O_ACTIVE }, { "active-ms", 1, 0, O_ACTIVE_MS },
+	{ "rbuf", 1, 0, O_RBUF }, { "group", 1, 0, O_GROUP },
 	{ 0, 0, 0, 0 },
 };
 
@@ -723,8 +766,8 @@ int main(int argc, char **argv)
 	struct opts o = {
 		.config = "-", .label = "-", .variant = "-", .pin = "none",
 		.prefix = "", .warmup = 2, .reps = 10, .bytes = 1LL << 30,
-		.block = 65536, .msg = 1, .count = 200000, .pipes = 1000,
-		.active = 4, .active_ms = 3000,
+		.block = 65536, .rbuf = 65536, .msg = 1, .count = 200000,
+		.pipes = 1000, .group = 250, .active = 4, .active_ms = 3000,
 	};
 	struct rlimit files;
 	struct counters before, after;
@@ -771,6 +814,8 @@ int main(int argc, char **argv)
 		case O_PIPES: o.pipes = atoi(optarg); break;
 		case O_ACTIVE: o.active = atoi(optarg); break;
 		case O_ACTIVE_MS: o.active_ms = atol(optarg); break;
+		case O_RBUF: o.rbuf = size_arg(optarg); break;
+		case O_GROUP: o.group = atoi(optarg); break;
 		default: usage();
 		}
 	}
@@ -790,11 +835,12 @@ int main(int argc, char **argv)
 		   strcmp(mode, "many")) {
 		usage();
 	}
-	if (o.block < 1 || o.msg < 1 || o.count < 100 || o.pipes < 1 ||
-	    o.active < 0 || o.active > o.pipes || o.reps < 1 || o.warmup < 0)
+	if (o.block < 1 || o.rbuf < 1 || o.msg < 1 || o.count < 100 ||
+	    o.pipes < 1 || o.group < 1 || o.active < 0 ||
+	    o.active > o.pipes || o.reps < 1 || o.warmup < 0)
 		usage();
 	if (!strcmp(mode, "many") && !o.burst_bytes)
-		o.burst_bytes = 256 << 10;
+		o.burst_bytes = 512 << 10;
 
 	files.rlim_cur = files.rlim_max = 4L * o.pipes + 256;
 	setrlimit(RLIMIT_NOFILE, &files);

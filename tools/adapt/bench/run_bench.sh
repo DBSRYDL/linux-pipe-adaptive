@@ -4,6 +4,8 @@
 #
 #   run_bench.sh baseline                      fixed 64 KiB and 1 MiB, W1-W6
 #   run_bench.sh pair --grow 2 --shrink 1      one adaptive pair
+#   run_bench.sh pair --grow 3 --min-slots 16 --max-slots 16
+#                                              decisions run, sizes cannot move
 #   run_bench.sh policy                        all 15 pairs, one boot each
 #   run_bench.sh smoke --allow-tcg             tiny functional check
 #
@@ -132,11 +134,13 @@ OUT=$BENCH/results/$NAME-$COMMIT.csv
 [ "$ACCEL" = kvm ] || OUT=$BENCH/results/$NAME-$COMMIT-tcg.csv
 echo "BENCH: $NAME, kernel $COMMIT, $ACCEL, $ROWS rows expected"
 set +e
+# stdin from /dev/null: timeout puts QEMU in a background process group, and
+# "-serial stdio" on a terminal would then stop it (SIGTTOU) before it boots.
 timeout "${BENCH_TIMEOUT:-21600}" "${QEMU[@]}" \
     -kernel "$B/arch/x86/boot/bzImage" -initrd "$B/bench-initramfs.cpio.gz" \
     -append "console=ttyS0 panic=-1 oops=panic" \
     -m "${BENCH_MEM:-4G}" -smp 4,sockets=4,cores=1,threads=1 -no-reboot \
-    -display none -monitor none -serial stdio > "$LOG" 2>&1
+    -display none -monitor none -serial stdio < /dev/null > "$LOG" 2>&1
 STATUS=$?
 set -e
 test "$STATUS" = 0 || { echo "BENCH_RESULT: FAIL (QEMU exit $STATUS; $LOG)";
@@ -145,12 +149,17 @@ META=(--meta "kernel_commit=$COMMIT" --meta "kernel_source_commit=$KSRC"
       --meta "accel=$ACCEL"
       --meta "config=config-perf $(sha256sum "$CONFIG" | cut -c1-12)"
       --meta "plan=${PLAN_ARGS[*]}" --meta "date_utc=$STAMP"
+      --meta "workloads=$(python3 "$BENCH/plan.py" smoke --workloads)"
       --meta "host_cpu=$(sed -n 's/^model name[^:]*: *//p' /proc/cpuinfo |
                          head -n 1)"
       --meta "host_threads=$(nproc)" --meta "host_governor=$GOV"
       --meta "host_turbo=$TURBO" --meta "host_cpus=${HOST_CPUS:-unpinned}"
       --meta "qemu=$(qemu-system-x86_64 --version | head -n 1)"
       --meta "guest=${BENCH_MEM:-4G} smp 4,sockets=4,cores=1,threads=1")
+# range of the adaptive config, also when it is the default one
+RANGE=$(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --range)
+[ -z "$RANGE" ] || META+=(--meta "min_slots=${RANGE% *}"
+                          --meta "max_slots=${RANGE#* }")
 [ "$ACCEL" = kvm ] || META+=(--meta "WARNING=tcg run, not a measurement")
 python3 "$BENCH/analyze.py" extract "$LOG" --out "$OUT" --rows "$ROWS" \
     "${META[@]}"

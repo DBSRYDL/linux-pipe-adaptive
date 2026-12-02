@@ -9,9 +9,11 @@ extract refuses a log that is incomplete: a missing BENCH_DONE, a failed run,
 a row with the wrong number of fields, fewer rows than the plan promised, or a
 kernel warning. summary reports the median and IQR over the repetitions of
 each (kernel, config, workload, variant, pin) and compares every config with
---ref measured on the same kernel. The kernel is the CSV's
-kernel_source_commit line, so a vanilla baseline and a main baseline given
-together stay apart and a policy file is matched to its own kernel's baseline.
+--ref measured on the same kernel with the same workload definitions. The
+kernel is the CSV's kernel_source_commit line, so a vanilla baseline and a
+main baseline given together stay apart and a policy file is matched to its
+own kernel's baseline. The workloads line (plan.py WORKLOADS, 1 if absent)
+keeps results from before and after a workload change apart in the same way.
 """
 import argparse
 import csv
@@ -72,11 +74,13 @@ def write_csv(path, header, rows, meta):
 
 
 def kernel_of(meta):
-    """Identity of the measured kernel, from a CSV's comment lines."""
+    """What a row may be compared with: kernel and workload definitions."""
     kernel = (meta.get('kernel_source_commit') or meta.get('kernel_commit')
               or 'unknown')
     # a TCG file is not a measurement and must never serve as a reference
-    return kernel if meta.get('accel', 'kvm') == 'kvm' else kernel + '-tcg'
+    if meta.get('accel', 'kvm') != 'kvm':
+        kernel += '-tcg'
+    return f"{kernel} w{meta.get('workloads', '1')}"
 
 
 def load(paths):
