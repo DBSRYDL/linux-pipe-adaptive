@@ -9,12 +9,16 @@
  * - a gap without I/O shrinks an idle pipe (S1), but the same gap spent with
  *   fs.pipe-adaptive=0 does not: the first decision after 0->1 is a fresh
  *   first window (#9, PR #12 review)
+ * - G5 on a pipe that a slow reader keeps full: the grow does not pay and
+ *   the revert is deferred, so the size stays one step up instead of
+ *   climbing, and it comes back when the pipe drains (PR #20, W6)
  *
  * Prints "POLICY_TEST PASS|FAIL <name>" and one final POLICY_TEST_RESULT.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -259,15 +263,67 @@ static int size_after_gap(int toggle, int *base, int *first_window)
 	return ok ? size : -1;
 }
 
+static long now_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+/*
+ * A writer keeps the pipe full for 2 s while the reader takes 4 KiB every
+ * 5 ms, so a larger pipe cannot raise the throughput. Then the writer goes
+ * away and the reader drains the pipe at the same pace. @mid is the
+ * capacity (bytes) after the 2 s, @end after the drain.
+ */
+static int g5_full_pipe(int *base, int *mid, int *end)
+{
+	static char buf[4096];
+	int p[2], ok, fl;
+	long t0;
+	pid_t child;
+
+	if (pipe(p))
+		return 0;
+	*base = fcntl(p[0], F_GETPIPE_SZ);
+	child = fork();
+	if (!child) {
+		close(p[0]);
+		while (write(p[1], buf, sizeof(buf)) > 0)
+			;
+		_exit(0);
+	}
+	ok = child > 0;
+	for (t0 = now_ms(); ok && now_ms() - t0 < 2000; sleep_ms(5))
+		ok = read(p[0], buf, sizeof(buf)) > 0;
+	*mid = fcntl(p[0], F_GETPIPE_SZ);
+	if (child > 0) {
+		kill(child, SIGKILL);
+		waitpid(child, NULL, 0);
+	}
+	fl = fcntl(p[0], F_GETFL);
+	fcntl(p[0], F_SETFL, fl | O_NONBLOCK);
+	while (read(p[0], buf, sizeof(buf)) > 0)
+		sleep_ms(5);
+	fcntl(p[0], F_SETFL, fl);
+	sleep_ms(80);
+	ok &= poke(p);
+	*end = fcntl(p[0], F_GETPIPE_SZ);
+	close(p[0]);
+	close(p[1]);
+	return ok;
+}
+
 int main(void)
 {
 	static const char * const g[] = { "1", "2", "3", "4", "5" };
 	static const char * const s[] = { "1", "2", "3" };
 	char name[64], old_min[16] = "2", old_max[16] = "256";
 	char old_win[16] = "100";
-	unsigned long long before;
+	unsigned long long before, busy;
 	unsigned int gi, si;
-	int ok, setup, base, size, first;
+	int ok, setup, base, size, first, mid = -1, end = -1;
 
 	get(SYS "pipe-adaptive-min-slots", old_min, sizeof(old_min));
 	get(SYS "pipe-adaptive-max-slots", old_max, sizeof(old_max));
@@ -306,6 +362,25 @@ int main(void)
 	verdict(size > 0 && size < base && !first, "idle-gap-shrinks");
 	size = ok ? size_after_gap(1, &base, &first) : -1;
 	verdict(size > 0 && size == base && first, "off-on-first-window-keep");
+
+	/*
+	 * G5 only, 50 ms window, gain 50% (far above timing noise), first
+	 * cooldown 200 ms: without the pending revert the size would double
+	 * after every cooldown (0.2 s, 0.4 s, 0.8 s) and reach 4x or more.
+	 */
+	ok = setup && put("pipe-adaptive-grow", "5") == 0 &&
+		put("pipe-adaptive-shrink", "0") == 0 &&
+		put("pipe-adaptive-params", "500 200 0 0") == 0;
+	before = counter("grow_count");
+	busy = counter("ebusy_count");
+	ok = ok && g5_full_pipe(&base, &mid, &end);
+	busy = counter("ebusy_count") - busy;
+	printf("# g5-full-pipe: base=%d mid=%d end=%d ebusy=+%llu\n", base,
+	       mid, end, busy);
+	ok = ok && counter("grow_count") > before;
+	verdict(ok && mid <= 2 * base, "g5-failed-grow-does-not-climb");
+	verdict(ok && end == base, "g5-revert-applied-after-drain");
+	put("pipe-adaptive-params", "0 0 0 0");
 
 	put("pipe-adaptive-debug", "0");
 	put("pipe-adaptive-grow", "0");

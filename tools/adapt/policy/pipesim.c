@@ -14,7 +14,11 @@
  * - constraint [4]: clamp to [min, max] slots, partial shrink not below the
  *   occupied slots, never reverse the requested direction (PR #7).
  *
- * Usage: pipesim [-w A|B|C|D ...] [--kernel-signals] [--validate] [--csv]
+ * Workload E is the round-2 shrink workload (#23): its phases end by time,
+ * not by bytes, and it reports the busy-phase throughput, the capacity held
+ * during the idle phases and how long the pipe takes to get back to 16 slots.
+ *
+ * Usage: pipesim [-w A|B|C|D|E ...] [--kernel-signals] [--validate] [--csv]
  *   --kernel-signals  zero empty_ns/below_half_ns like the current kernel
  *                     (G3/G4 cannot fire until [1] collects them, #3)
  */
@@ -34,9 +38,11 @@
 #define MAX_SLOTS	256U
 #define WINDOW_MS	100U
 
-struct phase {			/* producer rate by transferred bytes */
-	double mib;		/* phase length in MiB */
+struct phase {			/* producer rate, by bytes or by time */
+	double mib;		/* phase length in MiB, 0 = use sec */
 	double rate;		/* producer MiB/s */
+	double sec;		/* phase length in seconds */
+	int idle;		/* counted as an idle phase in the results */
 };
 
 struct workload {
@@ -45,20 +51,26 @@ struct workload {
 	double cons_rate;	/* consumer processing MiB/s while running */
 	u64 run_ns, pause_ns;	/* consumer pause schedule (0 = none) */
 	int nphases;
-	struct phase phases[3];
+	struct phase phases[6];
 };
 
 static const struct workload workloads[] = {
 	{ "A", "burst: consumer 30 ms run / 15 ms pause, producer 37 MiB/s",
-	  200.0, 30 * MS, 15 * MS, 1, { { 128, 37.0 } } },
+	  200.0, 30 * MS, 15 * MS, 1, { { 128, 37.0, 0, 0 } } },
 	{ "B", "bottleneck: consumer always slow (19.4 MiB/s)",
-	  19.38, 0, 0, 1, { { 64, 37.0 } } },
+	  19.38, 0, 0, 1, { { 64, 37.0, 0, 0 } } },
 	{ "C", "phases: idle 2 MiB/s -> busy 37 MiB/s -> idle, 30/15 ms",
 	  200.0, 30 * MS, 15 * MS, 3,
-	  { { 8, 2.0 }, { 194, 37.0 }, { 8, 2.0 } } },
+	  { { 8, 2.0, 0, 0 }, { 194, 37.0, 0, 0 }, { 8, 2.0, 0, 0 } } },
 	{ "D", "rare burst: consumer pauses 15 ms every 3 s",
-	  200.0, 2985 * MS, 15 * MS, 1, { { 1024, 37.0 } } },
+	  200.0, 2985 * MS, 15 * MS, 1, { { 1024, 37.0, 0, 0 } } },
+	{ "E", "on/off: busy (as A) 10 s / idle 2 MiB/s 15 s, three times",
+	  200.0, 30 * MS, 15 * MS, 6,
+	  { { 0, 37.0, 10, 0 }, { 0, 2.0, 15, 1 }, { 0, 37.0, 10, 0 },
+	    { 0, 2.0, 15, 1 }, { 0, 37.0, 10, 0 }, { 0, 2.0, 15, 1 } } },
 };
+
+#define NW	(sizeof(workloads) / sizeof(workloads[0]))
 
 static int trace;	/* --trace: print every resize to stderr */
 
@@ -70,13 +82,15 @@ struct sim {
 
 	u64 now;
 	unsigned int cap, occ;
-	u64 total_slots, written, readed;
+	u64 written, readed;
 
 	/* producer */
 	int w_blocked;
 	u64 w_next, w_block_start;
-	int phase;
-	u64 phase_left;
+	int phase, w_done;
+	u64 phase_left;		/* chunks left, byte phases */
+	u64 phase_end;		/* end time, timed phases */
+	u64 phase_start;
 	/* consumer */
 	int r_blocked;
 	u64 r_next, r_block_start;
@@ -101,6 +115,12 @@ struct sim {
 	u64 cap_area;		/* integral of cap over time, slot*ns */
 	u64 t_cap;
 	unsigned int grows, shrinks;
+	/* per phase kind */
+	u64 busy_ns, busy_slots;	/* busy phases: length, slots read */
+	u64 idle_ns, idle_area;		/* idle phases: length, cap integral */
+	int back_pending;		/* idle phase not back at MIN_SLOTS yet */
+	u64 back_ns;			/* time to get back, summed */
+	unsigned int back_n, back_miss;	/* idle phases, and those never back */
 };
 
 static unsigned int roundup_pow2(unsigned int v)
@@ -131,8 +151,49 @@ static void occ_account(struct sim *s)
 
 static void cap_account(struct sim *s)
 {
-	s->cap_area += (u64)s->cap * (s->now - s->t_cap);
+	u64 area = (u64)s->cap * (s->now - s->t_cap);
+
+	s->cap_area += area;
+	if (s->w->phases[s->phase].idle)
+		s->idle_area += area;
 	s->t_cap = s->now;
+}
+
+static void phase_open(struct sim *s)
+{
+	const struct phase *ph = &s->w->phases[s->phase];
+
+	s->phase_left = (u64)(ph->mib * MIB / SLOT);
+	s->phase_end = ph->mib > 0 ? 0 : s->now + (u64)(ph->sec * NS);
+	s->phase_start = s->now;
+	if (ph->idle) {
+		s->back_n++;
+		s->back_pending = s->cap > MIN_SLOTS;
+	}
+}
+
+/* the producer finished the current phase */
+static void phase_next(struct sim *s)
+{
+	u64 dt = s->now - s->phase_start;
+
+	cap_account(s);
+	if (s->w->phases[s->phase].idle) {
+		s->idle_ns += dt;
+		if (s->back_pending) {	/* never got back: the whole phase */
+			s->back_ns += dt;
+			s->back_miss++;
+			s->back_pending = 0;
+		}
+	} else {
+		s->busy_ns += dt;
+	}
+	if (s->phase + 1 >= s->w->nphases) {
+		s->w_done = 1;
+		return;
+	}
+	s->phase++;
+	phase_open(s);
 }
 
 static unsigned int constrain(const struct sim *s, unsigned int req)
@@ -207,6 +268,10 @@ static void tick(struct sim *s)
 	else
 		s->shrinks++;
 	s->cap = next;
+	if (s->back_pending && s->cap <= MIN_SLOTS) {
+		s->back_ns += s->now - s->phase_start;
+		s->back_pending = 0;
+	}
 	if (s->w_blocked && s->occ < s->cap)
 		writer_try(s);	/* [3] wakes writers on grow */
 }
@@ -222,11 +287,10 @@ static void write_done(struct sim *s)
 		s->occ_max = s->occ;
 	s->written++;
 	s->bytes_in += SLOT;
-	if (s->phase_left && !--s->phase_left && s->phase + 1 < s->w->nphases) {
-		s->phase++;
-		s->phase_left = (u64)(s->w->phases[s->phase].mib * MIB / SLOT);
-	}
-	s->w_next = s->written < s->total_slots ? s->now + work_ns(s) : ~0ULL;
+	if ((s->phase_left && !--s->phase_left) ||
+	    (s->phase_end && s->now >= s->phase_end))
+		phase_next(s);
+	s->w_next = s->w_done ? ~0ULL : s->now + work_ns(s);
 	if (s->r_blocked)
 		reader_wake(s);
 	tick(s);
@@ -273,6 +337,8 @@ static void reader_read(struct sim *s)
 	s->occ -= n;
 	s->readed += n;
 	s->bytes_out += n * SLOT;
+	if (!s->w->phases[s->phase].idle)
+		s->busy_slots += n;
 	s->r_next = s->now +
 		(u64)(n * SLOT * (double)NS / (s->w->cons_rate * MIB));
 	tick(s);
@@ -307,18 +373,12 @@ static void reader_step(struct sim *s)
 
 static void run(struct sim *s)
 {
-	int i;
-	double mib = 0;
-
-	for (i = 0; i < s->w->nphases; i++)
-		mib += s->w->phases[i].mib;
-	s->total_slots = (u64)(mib * MIB / SLOT);
 	s->cap = s->grow < 0 ? s->fixed : MIN_SLOTS;
-	s->phase_left = (u64)(s->w->phases[0].mib * MIB / SLOT);
+	phase_open(s);
 	s->w_next = work_ns(s);
 	s->r_next = 0;
 	s->pp.window_ms = WINDOW_MS;
-	while (s->readed < s->total_slots) {
+	while (!s->w_done || s->readed < s->written) {
 		if (s->w_next <= s->r_next && !s->w_blocked) {
 			s->now = s->w_next;
 			s->w_next = ~0ULL;
@@ -342,6 +402,12 @@ static void run(struct sim *s)
 struct result {
 	double ms, avg_kib;
 	unsigned int grows, shrinks, last_kib;
+	/* timed workloads */
+	double busy_mibps;	/* throughput over the busy phases */
+	double idle_avg_kib;	/* time-avg capacity over the idle phases */
+	double back_ms;		/* mean time to get back to MIN_SLOTS */
+	unsigned int back_miss;	/* idle phases that never got back */
+	int timed;
 };
 
 static struct result simulate(const struct workload *w, int g, int sh,
@@ -361,12 +427,64 @@ static struct result simulate(const struct workload *w, int g, int sh,
 	r.grows = s->grows;
 	r.shrinks = s->shrinks;
 	r.last_kib = s->cap * 4;
+	r.timed = w->phases[0].mib <= 0;
+	r.busy_mibps = s->busy_ns ?
+		s->busy_slots * SLOT / MIB / (s->busy_ns / 1e9) : 0;
+	r.idle_avg_kib = s->idle_ns ?
+		(double)s->idle_area / s->idle_ns * 4.0 : 0;
+	r.back_ms = s->back_n ? s->back_ns / 1e6 / s->back_n : 0;
+	r.back_miss = s->back_miss;
 	free(s);
 	return r;
 }
 
 static const char * const gname[] = { "-", "G1", "G2", "G3", "G4", "G5" };
 static const char * const sname[] = { "-", "S1", "S2", "S3" };
+
+static void csv_row(const struct workload *w, const char *g, const char *sh,
+		    const struct result *r)
+{
+	printf("%s,%s,%s,%.1f,%.1f,%u,%u,%u", w->name, g, sh, r->ms,
+	       r->avg_kib, r->grows, r->shrinks, r->last_kib);
+	if (r->timed)
+		printf(",%.2f,%.1f,%.0f,%u\n", r->busy_mibps, r->idle_avg_kib,
+		       r->back_ms, r->back_miss);
+	else
+		printf(",,,,\n");
+}
+
+/* timed workload: there is no run time to compare, report the phases */
+static void table_timed(const struct workload *w, int kernel_signals,
+			const struct result *base, const struct result *big)
+{
+	int g, s;
+
+	printf("\n## %s. %s\n\n", w->name, w->desc);
+	printf(
+		"busy throughput vs fixed 64K . idle time-avg capacity . mean time back to 64K (idle phases never back)\n\n");
+	printf("| grow \\ shrink |");
+	for (s = 1; s < PA_SHRINK_NR; s++)
+		printf(" %s |", sname[s]);
+	printf("\n|---|");
+	for (s = 1; s < PA_SHRINK_NR; s++)
+		printf("---|");
+	printf("\n");
+	for (g = 1; g < PA_GROW_NR; g++) {
+		printf("| %s |", gname[g]);
+		for (s = 1; s < PA_SHRINK_NR; s++) {
+			struct result r = simulate(w, g, s, 0, kernel_signals);
+
+			printf(" %+.1f%% . %.0fK . %.1f s (%u) |",
+			       (r.busy_mibps / base->busy_mibps - 1) * 100,
+			       r.idle_avg_kib, r.back_ms / 1000, r.back_miss);
+		}
+		printf("\n");
+	}
+	printf(
+		"\nfixed 64K = %.2f MiB/s busy, fixed 1M = %+.1f%% (idle 1024K, never back)\n",
+	       base->busy_mibps,
+	       (big->busy_mibps / base->busy_mibps - 1) * 100);
+}
 
 static void table(const struct workload *w, int kernel_signals, int csv)
 {
@@ -375,18 +493,18 @@ static void table(const struct workload *w, int kernel_signals, int csv)
 	int g, s;
 
 	if (csv) {
-		printf("%s,fixed16,-,%.1f,%.1f,0,0,%u\n", w->name, base.ms,
-		       base.avg_kib, base.last_kib);
-		printf("%s,fixed256,-,%.1f,%.1f,0,0,%u\n", w->name, big.ms,
-		       big.avg_kib, big.last_kib);
+		csv_row(w, "fixed16", "-", &base);
+		csv_row(w, "fixed256", "-", &big);
 		for (g = 1; g < PA_GROW_NR; g++)
 			for (s = 1; s < PA_SHRINK_NR; s++) {
 				struct result r = simulate(w, g, s, 0,
 							   kernel_signals);
-				printf("%s,%s,%s,%.1f,%.1f,%u,%u,%u\n", w->name,
-				       gname[g], sname[s], r.ms, r.avg_kib,
-				       r.grows, r.shrinks, r.last_kib);
+				csv_row(w, gname[g], sname[s], &r);
 			}
+		return;
+	}
+	if (base.timed) {
+		table_timed(w, kernel_signals, &base, &big);
 		return;
 	}
 	printf("\n## %s. %s\n\n", w->name, w->desc);
@@ -441,9 +559,11 @@ static void validate(void)
 
 int main(int argc, char **argv)
 {
-	int i, j, sel[4] = { 1, 1, 1, 1 }, any = 0, ks = 0, csv = 0;
+	int i, j, sel[NW], any = 0, ks = 0, csv = 0;
 	int pg = 0, pshr = 0;
 
+	for (j = 0; j < (int)NW; j++)
+		sel[j] = 1;
 	for (i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "--trace") && i + 2 < argc) {
 			/* --trace G S: one pair, resizes to stderr */
@@ -463,19 +583,19 @@ int main(int argc, char **argv)
 			any = 1;
 			while (i + 1 < argc && argv[i + 1][0] != '-') {
 				i++;
-				for (j = 0; j < 4; j++)
+				for (j = 0; j < (int)NW; j++)
 					if (!strcmp(argv[i], workloads[j].name))
 						sel[j] = 1;
 			}
 		} else {
 			fprintf(stderr,
-				"usage: %s [-w A B C D] [--kernel-signals] [--validate] [--csv] [--trace G S]\n",
+				"usage: %s [-w A B C D E] [--kernel-signals] [--validate] [--csv] [--trace G S]\n",
 				argv[0]);
 			return 2;
 		}
 	}
 	if (trace) {
-		for (j = 0; j < 4; j++) {
+		for (j = 0; j < (int)NW; j++) {
 			struct result r;
 
 			if (!sel[j])
@@ -486,16 +606,21 @@ int main(int argc, char **argv)
 			printf("%s G%d S%d: %.1f ms, avg %.0fK, %u/%u -> %uK\n",
 			       workloads[j].name, pg, pshr, r.ms, r.avg_kib,
 			       r.grows, r.shrinks, r.last_kib);
+			if (r.timed)
+				printf(
+					"  busy %.2f MiB/s, idle avg %.0fK, back to 64K after %.1f s (never: %u)\n",
+				       r.busy_mibps, r.idle_avg_kib,
+				       r.back_ms / 1000, r.back_miss);
 		}
 		return 0;
 	}
 	if (csv)
 		printf(
-			"workload,grow,shrink,ms,avg_kib,grows,shrinks,last_kib\n");
+			"workload,grow,shrink,ms,avg_kib,grows,shrinks,last_kib,busy_mibps,idle_avg_kib,back_ms,back_miss\n");
 	else
 		printf("# pipesim (%s signals)\n", ks ?
 		       "kernel: empty_ns/below_half_ns = 0" : "all");
-	for (j = 0; j < 4; j++)
+	for (j = 0; j < (int)NW; j++)
 		if (sel[j])
 			table(&workloads[j], ks, csv);
 	return 0;
