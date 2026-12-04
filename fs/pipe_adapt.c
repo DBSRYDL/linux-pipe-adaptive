@@ -688,7 +688,7 @@ static void pa_time_sample(struct pipe_inode_info *p, u64 now)
 
 void pipe_adapt_time_signals(struct pipe_inode_info *p, u64 now,
 			     u64 *empty_ns, u64 *below_half_ns,
-			     bool *empty_now, bool *below_half_now)
+			     bool *empty_gap, bool *below_half_gap)
 {
 	const struct pipe_adapt_stats *st = &p->adapt.st;
 	unsigned long on = READ_ONCE(pa_enabled_at);
@@ -709,8 +709,24 @@ void pipe_adapt_time_signals(struct pipe_inode_info *p, u64 now,
 	}
 	*empty_ns = e;
 	*below_half_ns = b;
-	*empty_now = st->state & PA_TS_EMPTY;
-	*below_half_now = st->state & PA_TS_BELOW_HALF;
+	*empty_gap = st->gap_state & PA_TS_EMPTY;
+	*below_half_gap = st->gap_state & PA_TS_BELOW_HALF;
+}
+
+/*
+ * End of a tick, so of a read or write call: remember the state for the
+ * next decision. If a gap without I/O starts here, this is the state the
+ * pipe sits in for all of it; the call that ends the gap samples a new
+ * state before its own tick decides. Called on every exit of the tick,
+ * after the resize if there was one (note_resize() re-samples). Runs on
+ * every read/write: no clock, and a store only when the state changed.
+ */
+static inline void pa_time_gap_mark(struct pipe_inode_info *p)
+{
+	struct pipe_adapt_stats *st = &p->adapt.st;
+
+	if (st->gap_state != st->state)
+		st->gap_state = st->state;
 }
 
 void pipe_adapt_init(struct pipe_inode_info *p)
@@ -847,7 +863,7 @@ void pipe_adapt_release(struct pipe_inode_info *p)
 	const struct pipe_adapt_stats *st = &closed;
 	char buf[PA_DUMP_LEN];
 	unsigned long now;
-	bool e_now, b_now;
+	bool e_gap, b_gap;
 	size_t i;
 	int n;
 
@@ -858,7 +874,7 @@ void pipe_adapt_release(struct pipe_inode_info *p)
 	/* Dump the time signals with the open interval closed (#3). */
 	closed = p->adapt.st;
 	pipe_adapt_time_signals(p, 0, &closed.empty_ns, &closed.below_half_ns,
-				&e_now, &b_now);
+				&e_gap, &b_gap);
 
 	now = jiffies;
 	n = scnprintf(buf, sizeof(buf), "%d,%p,%u,%u,%u", PA_DUMP_VERSION,
@@ -922,7 +938,7 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 	u32 window = max(config->window_ms, 1U);
 	struct pa_params pp;
 	u64 empty_ns, below_half_ns;
-	bool empty_now, below_half_now;
+	bool empty_gap, below_half_gap;
 
 	memset(d, 0, sizeof(*d));
 	d->window_ms = window;
@@ -935,9 +951,13 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 			config->min_slots;
 	}
 #endif
-	/* once per decision; the open interval is counted up to now */
-	pipe_adapt_time_signals(p, 0, &empty_ns, &below_half_ns, &empty_now,
-				&below_half_now);
+	/*
+	 * Once per decision; the open interval is counted up to now. The
+	 * flags are the state before this call (the previous tick), which
+	 * is what the idle windows were spent in.
+	 */
+	pipe_adapt_time_signals(p, 0, &empty_ns, &below_half_ns, &empty_gap,
+				&below_half_gap);
 	if (!s->t_last_decide) {
 		/*
 		 * First window: a new pipe, or adaptive was switched off and
@@ -960,11 +980,11 @@ static unsigned int pa_decide(struct pipe_inode_info *p,
 	d->empty_waits = st->empty_waits - snap->empty_waits;
 	d->eagain = st->eagain - snap->eagain;
 	d->occ_max = st->occ_max;
-	d->empty_ns = pa_time_signal_delta(empty_ns, snap->empty_ns, empty_now,
+	d->empty_ns = pa_time_signal_delta(empty_ns, snap->empty_ns, empty_gap,
 					   d);
 	d->below_half_ns = pa_time_signal_delta(below_half_ns,
 						snap->below_half_ns,
-						below_half_now, d);
+						below_half_gap, d);
 	pa_snap_take(&s->snap, st, empty_ns, below_half_ns);
 	s->t_last_decide = now;
 
@@ -1016,14 +1036,13 @@ static void pa_trace_window(struct pipe_inode_info *p,
 		d->eagain, d->occ_max, d->idle_windows, d->writers_waiting);
 }
 
-void __pipe_adapt_tick(struct pipe_inode_info *p)
+static void pa_tick(struct pipe_inode_info *p)
 {
 	struct pipe_adapt_config config;
 	struct pa_delta d;
 	unsigned int cur, target, window;
 	bool allowed = false;
 
-	lockdep_assert_held(&p->mutex);
 	/* Cheap gates, followed by full locked-snapshot revalidation. */
 	if (!READ_ONCE(pipe_adapt_config.enabled) || p->adapt.user_set)
 		return;
@@ -1060,6 +1079,14 @@ void __pipe_adapt_tick(struct pipe_inode_info *p)
 	}
 	if (config.debug == 2)
 		pa_trace_window(p, &d, cur, target, allowed);
+}
+
+void __pipe_adapt_tick(struct pipe_inode_info *p)
+{
+	lockdep_assert_held(&p->mutex);
+	pa_tick(p);
+	/* [1]: on every exit of pa_tick(), after its resize */
+	pa_time_gap_mark(p);
 }
 
 static int pa_counter_get(void *data, u64 *value)

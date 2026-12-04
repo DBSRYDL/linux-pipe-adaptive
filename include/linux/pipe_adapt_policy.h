@@ -244,24 +244,31 @@ static inline void pa_delta_set_time(struct pa_delta *d, u32 elapsed_ms,
  * @total: cumulative value now, the still-open interval included
  *         (pipe_adapt_time_signals())
  * @snap: the same value at the previous decision
- * @open_now: the pipe is in that state now
+ * @open_gap: the pipe was in that state when the previous tick ended, i.e.
+ *            before the call that is deciding now (pipe_adapt_time_signals())
  * @d: this window, after pa_delta_set_time()
  *
- * With no I/O nothing changes the state, so if the pipe is in the state now
- * it was in it for all idle windows too. elapsed_ms leaves those windows
- * out, so take them out here as well (#3); otherwise the ratio would go
- * past 100% right after an idle gap. With a writer blocked there are no
- * idle windows and the delta is used as it is. The result is capped at the
- * active window: the ns clock and the jiffies window can differ by a tick.
+ * Idle windows are a gap without I/O, and with no I/O nothing changes the
+ * state: the pipe spent all of them in the state it had before the gap. If
+ * that state was open, the whole gap is in @total. elapsed_ms leaves the
+ * idle windows out, so take them out here as well (#3); otherwise the ratio
+ * would go past 100% right after an idle gap. The state at decision time
+ * must not be used for this: the call that ends the gap is already in it.
+ * A write into an empty pipe closes "empty" with the gap still in @total,
+ * and a read that drains the pipe opens it with no gap in @total.
+ *
+ * With a writer blocked there are no idle windows and the delta is used as
+ * it is. The result is capped at the active window: the ns clock and the
+ * jiffies window can differ by a tick.
  */
-static inline u64 pa_time_signal_delta(u64 total, u64 snap, bool open_now,
+static inline u64 pa_time_signal_delta(u64 total, u64 snap, bool open_gap,
 				       const struct pa_delta *d)
 {
 	u64 v = total > snap ? total - snap : 0;
 	u64 idle = (u64)d->idle_windows * d->window_ms * NSEC_PER_MSEC;
 	u64 cap = (u64)d->elapsed_ms * NSEC_PER_MSEC;
 
-	if (open_now)
+	if (open_gap)
 		v = v > idle ? v - idle : 0;
 	return v < cap ? v : cap;
 }

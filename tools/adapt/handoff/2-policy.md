@@ -41,8 +41,8 @@
      | S1, S2 | 시뮬레이션의 S1, S2 |
      | S3 | S6: 최근 5초 최대 점유 × 1.25. window별 `occ_max`를 [2]가 자기 상태에 1초 단위 5칸으로 모은다 |
 
-   - G3·G4는 시간 신호가 필요하다. 정의는 #3에서 합의했다: `empty_ns`(`nrbufs == 0`이던 시간), `below_half_ns`(`nrbufs * 2 < buffers`이던 시간). [1]이 `ktime_get_ns()`를 상태가 바뀔 때만 읽어 누적하고 `pipe_adapt_time_signals()`로 열린 구간까지 더한 값과 현재 상태를 준다.
-   - idle 보정: 현재 상태(`empty_now` / `below_half_now`)가 참이면 [2]가 그 delta에서 `idle_windows * window_ms`만큼 뺀다 (0 아래로는 내리지 않음). 비율의 분모가 idle window를 뺀 활성 구간이기 때문이다.
+   - G3·G4는 시간 신호가 필요하다. 정의는 #3에서 합의했다: `empty_ns`(`nrbufs == 0`이던 시간), `below_half_ns`(`nrbufs * 2 < buffers`이던 시간). [1]이 `ktime_get_ns()`를 상태가 바뀔 때만 읽어 누적하고 `pipe_adapt_time_signals()`로 열린 구간까지 더한 값과 공백 중 상태(이전 tick이 끝난 시점의 상태)를 준다.
+   - idle 보정: 공백 중 상태(`empty_gap` / `below_half_gap`)가 참이면 [2]가 그 delta에서 `idle_windows * window_ms`만큼 뺀다 (0 아래로는 내리지 않음). 판단 시점의 상태는 쓰지 않는다. 판단은 공백을 끝낸 I/O를 기록한 뒤에 돌아서, 그 I/O가 상태를 닫았으면 보정이 빠지고 열었으면 공백과 무관한 값에서 빼게 된다 (PR #27 리뷰). 비율의 분모가 idle window를 뺀 활성 구간이기 때문이다.
    - [1]의 helper가 들어오기 전에는 두 값이 0이라 커널에서 G3·G4는 grow하지 않는다.
 4. [ ] **크기 결정 규칙**
    - grow가 참이면 `cur * 2`, shrink가 참이면 `cur / 2`, 둘 다 참이면 **grow 우선**
