@@ -3,11 +3,13 @@
  * pipebench - [5] evaluation workloads for adaptive pipe sizing (#14).
  *
  *   pipebench flow     W1 stream, W2 slow reader, W3 writer burst,
- *                      W3-A / W3-D reader pauses (one writer, one reader)
+ *                      W3-A / W3-D reader pauses, W3-E busy and idle phases
+ *                      (one writer, one reader)
  *   pipebench pingpong W4 round-trip latency over two pipes
  *   pipebench many     W5 many pipes: one burst each, then a few stay active
  *   pipebench exec     W6 two real programs joined by a pipe made here
  *   pipebench gen      deterministic input files for W6
+ *   pipebench selftest the phase numbers of a made-up W3-E run (host test)
  *
  * Each measured repetition prints one CSV row (see print_header()). The
  * reserved capacity comes from debugfs total_slots, minus its value before
@@ -28,6 +30,7 @@
 #include <getopt.h>
 #include <sched.h>
 #include <signal.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +47,10 @@
 #define SAMPLE_NS 10000000LL		/* 10 ms */
 /* many: bytes per write, and what the reader takes from a pipe per turn */
 #define MANY_BLOCK 65536
+#define MAX_PHASES 8			/* flow: busy + idle pairs */
+#define BACK_SLOTS 16			/* "shrunk back": the default size */
+#define TL_EVENTS 256			/* size changes kept in a row */
+#define PH_CHANGES 24			/* ... and per idle phase */
 
 struct opts {
 	const char *config, *label, *variant, *pin, *prefix;
@@ -56,6 +63,9 @@ struct opts {
 	long long burst_bytes;		/* flow: pause after this many bytes */
 	long wpause_ms;
 	long rrun_ms, rpause_ms;	/* flow: reader runs, then pauses */
+	int phases;			/* flow: timed, busy + idle pairs */
+	long busy_ms, idle_ms;
+	long idle_wwork_us;		/* writer work in the idle phases */
 	long msg;			/* pingpong: message bytes */
 	long count;			/* pingpong: round trips */
 	int pipes, active;		/* many */
@@ -68,6 +78,9 @@ struct shared {
 	long long t_start, t_end;	/* ns */
 	long long wtime;		/* ns spent inside write() */
 	long long bytes;		/* bytes that reached the reader */
+	long long wbytes;		/* timed flow: bytes written */
+	long long ph_t[2 * MAX_PHASES + 1];	/* phase starts, then the end */
+	long long ph_bytes[2 * MAX_PHASES];	/* written in each phase */
 	volatile long long t_mid;	/* many: end of the burst phase */
 	long long bytes_mid;
 };
@@ -82,11 +95,30 @@ struct result {
 	long long bytes;
 	struct counters c;
 	const char *src;
+	/*
+	 * Timed flow. The lists hold one value per phase, joined by ';': #22
+	 * judges every idle phase by itself, an average over the three hides
+	 * which one did not shrink back.
+	 */
+	double idle_avg, idle_back_mean;
+	int idle_miss;
+	const char *busy_mbps, *idle_start, *idle_back, *idle_end;
+	const char *idle_slot_s, *idle_changes, *idle_fw, *timeline;
+};
+
+struct sample {
+	long long t;
+	int slots;
+	long long fw;		/* debugfs signal/full_waits, -1 if not read */
 };
 
 static struct shared *sh;
 static int have_total;			/* debugfs total_slots is readable */
 static int cpu_w = -1, cpu_r = -1, cpu_me = -1;
+static struct sample *tl;		/* timed flow: size every 10 ms */
+static long tl_n, tl_cap;
+static int tl_full;			/* a sample did not fit */
+static int adaptive_on;			/* fs.pipe-adaptive is 1 */
 
 static long long now_ns(void)
 {
@@ -134,6 +166,20 @@ static long long counter(const char *name)
 		return -1;
 	buf[n] = 0;
 	return strtoll(buf, NULL, 10);
+}
+
+/* the signal totals only move while adaptive sizing is switched on */
+static int sysctl_on(const char *path)
+{
+	char c = '0';
+	int fd = open(path, O_RDONLY);
+
+	if (fd < 0)
+		return 0;
+	if (read(fd, &c, 1) != 1)
+		c = '0';
+	close(fd);
+	return c == '1';
 }
 
 static void read_counters(struct counters *c)
@@ -228,6 +274,19 @@ static int sample_children(long long base, int (*p)[2], int n, pid_t *kids,
 			if (v > peak)
 				peak = v;
 		}
+		/*
+		 * The size the pipe really has, not what a resize was asked
+		 * for: a shrink can be held back or stop half way (#22).
+		 */
+		if (tl && tl_n < tl_cap) {
+			tl[tl_n].t = now_ns();
+			tl[tl_n].slots = fcntl(p[0][0], F_GETPIPE_SZ) / PAGE;
+			/* system-wide, but this pipe is the only busy one */
+			tl[tl_n++].fw = adaptive_on ?
+				counter("signal/full_waits") : -1;
+		} else if (tl) {
+			tl_full = 1;	/* the phase numbers would be wrong */
+		}
 		sigtimedwait(&chld, NULL, &tick);
 		for (i = 0; i < nkids; i++) {
 			if (kids[i] <= 0 ||
@@ -248,12 +307,58 @@ static int sample_children(long long base, int (*p)[2], int n, pid_t *kids,
 
 /* ---- flow: one writer, one reader (W1, W2, W3, W3-A, W3-D) ----------- */
 
+/* @work_us of CPU work per 4 KiB, then the write; returns ns inside write() */
+static long long write_block(int fd, const char *buf, long len, long work_us)
+{
+	long long t0;
+	long off;
+	ssize_t n;
+
+	if (work_us)
+		spin_ns(work_us * 1000LL * len / PAGE);
+	t0 = now_ns();
+	for (off = 0; off < len; off += n) {
+		n = write(fd, buf + off, len - off);
+		if (n <= 0)
+			_exit(1);
+	}
+	return now_ns() - t0;
+}
+
+/*
+ * Timed flow (W3-E, the shape of pipesim E): @phases times a busy phase of
+ * @busy_ms and an idle phase of @idle_ms. Only the writer's work per block
+ * changes. The idle phase keeps a slow flow going: a lazily shrinking kernel
+ * looks at a pipe only when I/O arrives, so with no I/O at all nothing would
+ * shrink whatever the policy (that case is W5's).
+ */
+static void flow_writer_timed(int fd, const char *buf, const struct opts *o)
+{
+	long long end, wtime = 0, total = 0, bytes;
+	int k, idle;
+
+	for (k = 0; k < 2 * o->phases; k++) {
+		idle = k & 1;
+		sh->ph_t[k] = now_ns();
+		end = sh->ph_t[k] +
+			(idle ? o->idle_ms : o->busy_ms) * 1000000LL;
+		for (bytes = 0; now_ns() < end; bytes += o->block)
+			wtime += write_block(fd, buf, o->block, idle ?
+					     o->idle_wwork_us : o->wwork_us);
+		sh->ph_bytes[k] = bytes;
+		total += bytes;
+	}
+	sh->ph_t[k] = now_ns();
+	sh->wtime = wtime;
+	sh->wbytes = total;
+	_exit(0);
+}
+
 static void flow_writer(int fd, const struct opts *o)
 {
 	char *buf = malloc(o->block);
-	long long left = o->bytes, burst = 0, t0, wtime = 0;
-	long len, off;
-	ssize_t n;
+	long long left = o->bytes, burst = 0, wtime = 0;
+	long len;
 
 	if (!buf)
 		_exit(1);
@@ -262,17 +367,11 @@ static void flow_writer(int fd, const struct opts *o)
 	while (!sh->go)
 		sched_yield();
 	sh->t_start = now_ns();
+	if (o->phases)
+		flow_writer_timed(fd, buf, o);
 	while (left > 0) {
 		len = left < o->block ? left : o->block;
-		if (o->wwork_us)
-			spin_ns(o->wwork_us * 1000LL * len / PAGE);
-		t0 = now_ns();
-		for (off = 0; off < len; off += n) {
-			n = write(fd, buf + off, len - off);
-			if (n <= 0)
-				_exit(1);
-		}
-		wtime += now_ns() - t0;
+		wtime += write_block(fd, buf, len, o->wwork_us);
 		left -= len;
 		burst += len;
 		if (o->burst_bytes && burst >= o->burst_bytes && left > 0) {
@@ -319,6 +418,172 @@ static void flow_reader(int fd, const struct opts *o)
 	_exit(n < 0);
 }
 
+/* one "time:what" entry of the timeline column, ms since the start */
+static void tl_event(char *buf, size_t len, int *n, long long t, int slots,
+		     char mark)
+{
+	size_t used = strlen(buf);
+	long long ms = (t - sh->t_start) / 1000000;
+
+	if (*n == TL_EVENTS)
+		snprintf(buf + used, len - used, ";...");
+	if ((*n)++ >= TL_EVENTS)
+		return;
+	if (ms < 0)
+		ms = 0;
+	if (mark)
+		snprintf(buf + used, len - used, "%s%lld:%c", used ? ";" : "",
+			 ms, mark);
+	else
+		snprintf(buf + used, len - used, "%s%lld:%d", used ? ";" : "",
+			 ms, slots);
+}
+
+/* append to a ';' or '|' separated list */
+static void put(char *buf, size_t len, char sep, const char *fmt, ...)
+{
+	size_t used = strlen(buf);
+	va_list ap;
+
+	if (used && used + 1 < len)
+		buf[used++] = sep;
+	va_start(ap, fmt);
+	vsnprintf(buf + used, len - used, fmt, ap);
+	va_end(ap);
+}
+
+/*
+ * The phases of a timed flow, from the 10 ms samples of the pipe's size.
+ *
+ * Per idle phase (#22): the size at its start, the time until the pipe was
+ * back at BACK_SLOTS ("-" if it never was, 0 if it started there), the size
+ * at its end, the integral of the size in slot-seconds, every size change
+ * as "ms since the phase began:slots", and the writers that had to wait for
+ * room (0 expected: the idle flow must not fill the pipe). Per busy phase:
+ * the throughput, to see what a shrunk pipe costs when the load comes back.
+ *
+ * idle_back_mean and idle_miss follow pipesim E for comparison with it: the
+ * mean over the phases, a phase that never gets back counted with its whole
+ * length.
+ */
+static void phase_stats(const struct opts *o, struct result *r)
+{
+	static char text[TL_EVENTS * 16 + 64], busy[160], start[96], back[128];
+	static char end[96], slot_s[160], fw[128];
+	static char changes[MAX_PHASES * (PH_CHANGES * 14 + 8)];
+	char one[PH_CHANGES * 14 + 8];
+	double area_all = 0, idle_s = 0, back_all = 0, area;
+	long long t0, t1, lo, hi, f0, f1, back_ms;
+	long i;
+	int j, k = 0, s0, s1, events = 0, last = -1, n;
+
+	text[0] = busy[0] = start[0] = back[0] = end[0] = slot_s[0] = 0;
+	fw[0] = changes[0] = 0;
+	for (i = 0; i < tl_n; i++) {
+		for (; k <= 2 * o->phases && sh->ph_t[k] <= tl[i].t; k++)
+			tl_event(text, sizeof(text), &events, sh->ph_t[k], 0,
+				 k == 2 * o->phases ? 'E' : k & 1 ? 'I' : 'B');
+		if (tl[i].slots != last)
+			tl_event(text, sizeof(text), &events, tl[i].t,
+				 tl[i].slots, 0);
+		last = tl[i].slots;
+	}
+	for (; k <= 2 * o->phases; k++)
+		tl_event(text, sizeof(text), &events, sh->ph_t[k], 0,
+			 k == 2 * o->phases ? 'E' : k & 1 ? 'I' : 'B');
+
+	for (j = 0; j < o->phases; j++) {
+		t0 = sh->ph_t[2 * j];
+		t1 = sh->ph_t[2 * j + 1];
+		put(busy, sizeof(busy), ';', "%.2f", t1 > t0 ?
+		    sh->ph_bytes[2 * j] / 1048576.0 / ((t1 - t0) / 1e9) : 0);
+
+		t0 = t1;
+		t1 = sh->ph_t[2 * j + 2];
+		idle_s += (t1 - t0) / 1e9;
+		s0 = s1 = tl_n ? tl[0].slots : 0;
+		f0 = f1 = tl_n ? tl[0].fw : -1;
+		area = 0;
+		back_ms = -1;
+		one[0] = 0;
+		n = 0;
+		for (i = 0; i < tl_n; i++) {
+			if (tl[i].t <= t0) {
+				s0 = tl[i].slots;
+				f0 = tl[i].fw;
+			}
+			if (tl[i].t <= t1) {
+				s1 = tl[i].slots;
+				f1 = tl[i].fw;
+			}
+			/* sample i holds until sample i + 1 */
+			lo = tl[i].t > t0 ? tl[i].t : t0;
+			hi = t1;
+			if (i + 1 < tl_n && tl[i + 1].t < t1)
+				hi = tl[i + 1].t;
+			if (hi > lo)
+				area += tl[i].slots * ((hi - lo) / 1e9);
+		}
+		last = s0;
+		if (s0 <= BACK_SLOTS)
+			back_ms = 0;
+		for (i = 0; i < tl_n; i++) {
+			if (tl[i].t <= t0 || tl[i].t > t1)
+				continue;
+			if (back_ms < 0 && tl[i].slots <= BACK_SLOTS)
+				back_ms = (tl[i].t - t0) / 1000000;
+			if (tl[i].slots == last)
+				continue;
+			last = tl[i].slots;
+			if (n++ < PH_CHANGES)
+				put(one, sizeof(one), '|', "%lld:%d",
+				    (tl[i].t - t0) / 1000000, last);
+			else if (n == PH_CHANGES + 1)
+				put(one, sizeof(one), '|', "...");
+		}
+		put(start, sizeof(start), ';', "%d", s0);
+		put(end, sizeof(end), ';', "%d", s1);
+		put(slot_s, sizeof(slot_s), ';', "%.1f", area);
+		put(changes, sizeof(changes), ';', "%s", n ? one : "-");
+		if (back_ms < 0) {
+			put(back, sizeof(back), ';', "-");
+			back_all += (t1 - t0) / 1e6;
+			r->idle_miss++;
+		} else {
+			put(back, sizeof(back), ';', "%lld", back_ms);
+			back_all += back_ms;
+		}
+		if (f0 < 0 || f1 < 0)
+			put(fw, sizeof(fw), ';', "-");
+		else
+			put(fw, sizeof(fw), ';', "%lld", f1 - f0);
+		area_all += area;
+	}
+	r->timeline = text;
+	r->busy_mbps = busy;
+	r->idle_start = start;
+	r->idle_back = back;
+	r->idle_end = end;
+	r->idle_slot_s = slot_s;
+	r->idle_changes = changes;
+	r->idle_fw = fw;
+	r->idle_avg = idle_s > 0 ? area_all / idle_s : 0;
+	r->idle_back_mean = back_all / o->phases;
+}
+
+/* what the busy phases moved together; the idle flow is no throughput */
+static void flow_busy_mbps(const struct opts *o, struct result *r)
+{
+	long long bytes = 0, ns = 0;
+	int j;
+
+	for (j = 0; j < o->phases; j++) {
+		bytes += sh->ph_bytes[2 * j];
+		ns += sh->ph_t[2 * j + 1] - sh->ph_t[2 * j];
+	}
+	r->mbps = ns > 0 ? bytes / 1048576.0 / (ns / 1e9) : 0;
+}
+
 static int run_flow(const struct opts *o, struct result *r)
 {
 	long long base = have_total ? counter("total_slots") : 0;
@@ -327,6 +592,16 @@ static int run_flow(const struct opts *o, struct result *r)
 
 	new_pipe(p[0], o->size);
 	memset(sh, 0, sizeof(*sh));
+	if (o->phases && !tl) {
+		/* twice the expected samples: the wait can return early */
+		tl_cap = 2L * o->phases * (o->busy_ms + o->idle_ms) /
+			 (SAMPLE_NS / 1000000) + 1024;
+		tl = malloc(tl_cap * sizeof(*tl));
+		if (!tl)
+			die("malloc");
+	}
+	tl_n = 0;
+	tl_full = 0;
 	kids[0] = fork();
 	if (!kids[0]) {
 		close(p[0][0]);
@@ -348,7 +623,16 @@ static int run_flow(const struct opts *o, struct result *r)
 	r->wtime_ms = sh->wtime / 1e6;
 	r->mbps = r->elapsed_ms > 0 ?
 		r->bytes / 1048576.0 / (r->elapsed_ms / 1e3) : 0;
-	return ok && sh->bytes == o->bytes;
+	if (!o->phases)
+		return ok && sh->bytes == o->bytes;
+	if (tl_full) {
+		fprintf(stderr, "pipebench: more than %ld size samples\n",
+			tl_cap);
+		return 0;
+	}
+	flow_busy_mbps(o, r);
+	phase_stats(o, r);
+	return ok && sh->bytes == sh->wbytes;
 }
 
 /* ---- pingpong: W4 ---------------------------------------------------- */
@@ -692,19 +976,78 @@ static void print_header(const char *prefix)
 	printf("%sconfig,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,"
 	       "rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,"
 	       "ebusy,denied,decide,resize_ns,elapsed_ms,bytes,"
-	       "reserved_end_slots,reserved_src,write_ms\n", prefix);
+	       "reserved_end_slots,reserved_src,write_ms,busy_MBps,"
+	       "idle_avg_slots,idle_back_mean_ms,idle_back_miss,"
+	       "idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,"
+	       "idle_changes,idle_full_waits,timeline\n", prefix);
+}
+
+static const char *str(const char *s)
+{
+	return s ? s : "";
 }
 
 static void print_row(const struct opts *o, int rep, const struct result *r)
 {
 	printf("%s%s,%s,%s,%s,%d,%.2f,%.2f,%.2f,%.1f,%.0f,%lld,%lld,%lld,"
-	       "%lld,%lld,%lld,%.1f,%lld,%.0f,%s,%.1f\n",
+	       "%lld,%lld,%lld,%.1f,%lld,%.0f,%s,%.1f,%s,%.1f,%.0f,%d,%s,%s,%s,"
+	       "%s,%s,%s,%s\n",
 	       o->prefix, o->config, o->label, o->variant, o->pin, rep,
 	       r->mbps, r->rtt_p50, r->rtt_p99, r->res_avg, r->res_peak,
 	       r->c.grow, r->c.shrink, r->c.ebusy, r->c.denied, r->c.decide,
 	       r->c.resize_ns, r->elapsed_ms, r->bytes, r->res_end, r->src,
-	       r->wtime_ms);
+	       r->wtime_ms, str(r->busy_mbps), r->idle_avg, r->idle_back_mean,
+	       r->idle_miss, str(r->idle_start), str(r->idle_back),
+	       str(r->idle_end), str(r->idle_slot_s), str(r->idle_changes),
+	       str(r->idle_fw), str(r->timeline));
 	fflush(stdout);
+}
+
+/*
+ * phase_stats() on a made-up run, for tools/adapt/tests/test_bench_tools.py:
+ * three idle phases of 15 s that start at 256 slots; the pipe is back at 16
+ * slots after 4.01 s and 8.02 s and never in the third, which ends at 64.
+ */
+static int phase_selftest(void)
+{
+	static struct shared mem;
+	static const struct { long long ms; int slots; long long fw; } in[] = {
+		{ 0, 16, 0 }, { 1000, 256, 40 }, { 11200, 128, 40 },
+		{ 12400, 64, 40 }, { 14010, 16, 40 }, { 26000, 256, 80 },
+		{ 37000, 128, 80 }, { 43020, 16, 80 }, { 51000, 256, 120 },
+		{ 62000, 128, 122 }, { 70000, 64, 122 }, { 75000, 64, 122 },
+	};
+	static const long long ph_ms[] = { 0, 10000, 25000, 35000, 50000,
+					   60000, 75000 };
+	static const long long mib[] = { 370, 30, 360, 30, 350, 30 };
+	const long long t0 = 5000000000LL;
+	struct opts o = { .config = "selftest", .label = "W3", .variant = "E",
+			  .pin = "none", .prefix = "", .phases = 3 };
+	struct result r;
+	unsigned int i;
+
+	memset(&r, 0, sizeof(r));
+	r.src = "selftest";
+	sh = &mem;
+	sh->t_start = t0;
+	tl_n = sizeof(in) / sizeof(in[0]);
+	tl = calloc(tl_n, sizeof(*tl));
+	if (!tl)
+		die("calloc");
+	for (i = 0; i < tl_n; i++) {
+		tl[i].t = t0 + in[i].ms * 1000000;
+		tl[i].slots = in[i].slots;
+		tl[i].fw = in[i].fw;
+	}
+	for (i = 0; i < 7; i++)
+		sh->ph_t[i] = t0 + ph_ms[i] * 1000000;
+	for (i = 0; i < 6; i++)
+		sh->ph_bytes[i] = mib[i] << 20;
+	flow_busy_mbps(&o, &r);
+	phase_stats(&o, &r);
+	print_header("");
+	print_row(&o, 1, &r);
+	return 0;
 }
 
 static long long size_arg(const char *s)
@@ -730,6 +1073,7 @@ static void usage(void)
 		"  common: --size BYTES --pin same|diff|none --warmup N --reps N\n"
 		"  flow:   --bytes N --block N --rbuf N --wwork-us N --rwork-us N\n"
 		"          --burst-bytes N --wpause-ms N --rrun-ms N --rpause-ms N\n"
+		"          timed: --phases N --busy-ms N --idle-ms N --idle-wwork-us N\n"
 		"  pingpong: --msg N --count N\n"
 		"  many:   --pipes N --group N --burst-bytes N --rbuf N\n"
 		"          --active N --active-ms N --rwork-us N\n"
@@ -742,7 +1086,8 @@ enum {
 	O_CONFIG = 256, O_LABEL, O_VARIANT, O_PREFIX, O_HEADER, O_SIZE, O_PIN,
 	O_WARMUP, O_REPS, O_BYTES, O_BLOCK, O_WWORK, O_RWORK, O_BURST,
 	O_WPAUSE, O_RRUN, O_RPAUSE, O_MSG, O_COUNT, O_PIPES, O_ACTIVE,
-	O_ACTIVE_MS, O_RBUF, O_GROUP,
+	O_ACTIVE_MS, O_RBUF, O_GROUP, O_PHASES, O_BUSY_MS, O_IDLE_MS,
+	O_IDLE_WWORK,
 };
 
 static const struct option longopts[] = {
@@ -758,6 +1103,9 @@ static const struct option longopts[] = {
 	{ "count", 1, 0, O_COUNT }, { "pipes", 1, 0, O_PIPES },
 	{ "active", 1, 0, O_ACTIVE }, { "active-ms", 1, 0, O_ACTIVE_MS },
 	{ "rbuf", 1, 0, O_RBUF }, { "group", 1, 0, O_GROUP },
+	{ "phases", 1, 0, O_PHASES }, { "busy-ms", 1, 0, O_BUSY_MS },
+	{ "idle-ms", 1, 0, O_IDLE_MS },
+	{ "idle-wwork-us", 1, 0, O_IDLE_WWORK },
 	{ 0, 0, 0, 0 },
 };
 
@@ -780,6 +1128,8 @@ int main(int argc, char **argv)
 	if (argc < 2)
 		usage();
 	mode = argv[1];
+	if (!strcmp(mode, "selftest"))
+		return phase_selftest();
 	if (!strcmp(mode, "gen")) {
 		if (argc != 5)
 			usage();
@@ -816,6 +1166,10 @@ int main(int argc, char **argv)
 		case O_ACTIVE_MS: o.active_ms = atol(optarg); break;
 		case O_RBUF: o.rbuf = size_arg(optarg); break;
 		case O_GROUP: o.group = atoi(optarg); break;
+		case O_PHASES: o.phases = atoi(optarg); break;
+		case O_BUSY_MS: o.busy_ms = atol(optarg); break;
+		case O_IDLE_MS: o.idle_ms = atol(optarg); break;
+		case O_IDLE_WWORK: o.idle_wwork_us = atol(optarg); break;
 		default: usage();
 		}
 	}
@@ -839,6 +1193,10 @@ int main(int argc, char **argv)
 	    o.pipes < 1 || o.group < 1 || o.active < 0 ||
 	    o.active > o.pipes || o.reps < 1 || o.warmup < 0)
 		usage();
+	if (o.phases && (strcmp(mode, "flow") || o.phases < 0 ||
+			 o.phases > MAX_PHASES || o.busy_ms < 1 ||
+			 o.idle_ms < 1 || o.burst_bytes))
+		usage();
 	if (!strcmp(mode, "many") && !o.burst_bytes)
 		o.burst_bytes = 512 << 10;
 
@@ -852,6 +1210,7 @@ int main(int argc, char **argv)
 	if (sh == MAP_FAILED)
 		die("mmap");
 	have_total = counter("total_slots") >= 0;
+	adaptive_on = sysctl_on("/proc/sys/fs/pipe-adaptive");
 	choose_cpus(o.pin);
 	pin(cpu_me);
 	if (o.header)

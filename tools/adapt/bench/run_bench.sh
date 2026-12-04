@@ -16,6 +16,8 @@
 #   --no-build       reuse the kernel in the build directory
 #   --allow-tcg      run without KVM. The CSV is marked and is not a result.
 #   --host-cpus L    pin QEMU with taskset -c L
+#   --tag NAME       a repeat in another boot: the file gets -NAME and is
+#                    only compared with files of the same tag
 #
 # Environment: ADAPT_BUILD, ADAPT_JOBS, ADAPT_BUSYBOX as in run_qemu_test.sh;
 # BENCH_TIMEOUT (seconds, default 6 h), BENCH_MEM (default 4G).
@@ -29,6 +31,7 @@ SRC=$ROOT
 BUILD=1
 TCG=0
 HOST_CPUS=
+TAG=
 PLAN_ARGS=()
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -36,6 +39,7 @@ while [ "$#" -gt 0 ]; do
         --no-build) BUILD=0 ;;
         --allow-tcg) TCG=1 ;;
         --host-cpus) shift; HOST_CPUS=$1 ;;
+        --tag) shift; TAG=$1 ;;
         *) PLAN_ARGS+=("$1") ;;
     esac
     shift
@@ -46,6 +50,7 @@ if [ "$PRESET" = policy ]; then
     ARGS=(--src "$SRC")
     [ "$TCG" = 1 ] && ARGS+=(--allow-tcg)
     [ -n "$HOST_CPUS" ] && ARGS+=(--host-cpus "$HOST_CPUS")
+    [ -n "$TAG" ] && ARGS+=(--tag "$TAG")
     for grow in 1 2 3 4 5; do
         for shrink in 1 2 3; do
             [ "$grow$shrink" = 11 ] && [ "$BUILD" = 1 ] || ARGS+=(--no-build)
@@ -56,6 +61,8 @@ if [ "$PRESET" = policy ]; then
     exit 0
 fi
 
+case "$TAG" in *[!A-Za-z0-9_]*) echo "--tag takes letters, digits and _"
+                                exit 2 ;; esac
 COMMIT=$(git -C "$SRC" rev-parse --short=9 HEAD)
 # Last commit that changed kernel code: tool-only commits reuse the build.
 KSRC=$(git -C "$SRC" log -1 --format=%h --abbrev=9 -- . ':(exclude)tools' \
@@ -130,8 +137,16 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 # The planner resolves defaults and option order: pair --grow 2 is G2-S1.
 NAME=$(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --name)
 LOG=$ROOT/tools/adapt/logs/bench-$NAME-$COMMIT-$STAMP.log
-OUT=$BENCH/results/$NAME-$COMMIT.csv
-[ "$ACCEL" = kvm ] || OUT=$BENCH/results/$NAME-$COMMIT-tcg.csv
+OUT=$BENCH/results/$NAME-$COMMIT${TAG:+-$TAG}
+[ "$ACCEL" = kvm ] || OUT=$OUT-tcg
+OUT=$OUT.csv
+# "cpu:core" of every host CPU. On a hybrid CPU the P-cores have two CPUs
+# per core and the higher maximum frequency (#23 B-5).
+CORES=$(lscpu -e=CPU,CORE 2>/dev/null |
+        awk 'NR > 1 { printf "%s%s:%s", s, $1, $2; s = " " }')
+MAXMHZ=$(lscpu -e=CPU,MAXMHZ 2>/dev/null |
+         awk 'NR > 1 { printf "%s%s:%s", s, $1, ($2 + 0 > 0 ? int($2) : "-")
+                       s = " " }')
 echo "BENCH: $NAME, kernel $COMMIT, $ACCEL, $ROWS rows expected"
 set +e
 # stdin from /dev/null: timeout puts QEMU in a background process group, and
@@ -154,12 +169,16 @@ META=(--meta "kernel_commit=$COMMIT" --meta "kernel_source_commit=$KSRC"
                          head -n 1)"
       --meta "host_threads=$(nproc)" --meta "host_governor=$GOV"
       --meta "host_turbo=$TURBO" --meta "host_cpus=${HOST_CPUS:-unpinned}"
+      --meta "host_cpu_core=${CORES:-unknown}"
+      --meta "host_cpu_maxmhz=${MAXMHZ:-unknown}"
       --meta "qemu=$(qemu-system-x86_64 --version | head -n 1)"
       --meta "guest=${BENCH_MEM:-4G} smp 4,sockets=4,cores=1,threads=1")
-# range of the adaptive config, also when it is the default one
-RANGE=$(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --range)
-[ -z "$RANGE" ] || META+=(--meta "min_slots=${RANGE% *}"
-                          --meta "max_slots=${RANGE#* }")
+# what the adaptive config ran with, also where it is the default: grow,
+# shrink, min_slots, max_slots, window_ms, params
+while IFS= read -r setting; do
+    [ -z "$setting" ] || META+=(--meta "$setting")
+done < <(python3 "$BENCH/plan.py" "${PLAN_ARGS[@]}" --meta)
+[ -z "$TAG" ] || META+=(--meta "tag=$TAG")
 [ "$ACCEL" = kvm ] || META+=(--meta "WARNING=tcg run, not a measurement")
 python3 "$BENCH/analyze.py" extract "$LOG" --out "$OUT" --rows "$ROWS" \
     "${META[@]}"
