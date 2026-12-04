@@ -93,6 +93,10 @@ enum pipe_adapt_event {
  * @ts_on:         internal: pa_enabled_at (0->1 switch) when @t_state was
  *                 taken; an interval from an earlier on period is dropped
  * @state:         internal: PA_TS_* bits sampled at @t_state
+ * @gap_state:     internal: @state when the last tick ended. Every read and
+ *                 write ends with a tick, so this is the state the pipe sat
+ *                 in during a gap without I/O, whatever the call that ends
+ *                 the gap does to it (see pipe_adapt_time_signals())
  */
 struct pipe_adapt_stats {
 	u64 bytes_in, bytes_out;
@@ -122,6 +126,7 @@ struct pipe_adapt_stats {
 	u64 t_state;
 	unsigned long ts_on;
 	u8 state;
+	u8 gap_state;
 };
 
 /* struct pipe_adapt_stats.state bits */
@@ -234,15 +239,25 @@ void pipe_adapt_note_resize(struct pipe_inode_info *p, unsigned int old_slots,
 void pipe_adapt_release(struct pipe_inode_info *p);
 
 /*
- * [1] G3/G4 time signals up to @now, open interval included (#3). The
- * state flags are the ones sampled at the last hook. Pure: nothing is
- * changed, so [2] can call it once per decision and keep the values in
- * its snap. @now = 0 reads the clock only if an interval is open.
- * Caller holds pipe->mutex.
+ * [1] G3/G4 time signals up to @now, open interval included (#3).
+ *
+ * @empty_gap and @below_half_gap are the state when the previous tick
+ * ended, not the state now. Every read/write ends with a tick, so no I/O
+ * moved the state between that tick and the current call: it is the state
+ * the pipe sat in during the idle windows that [2] takes out
+ * (pa_time_signal_delta()). The state now does not tell that, because the
+ * call that ends a gap may have closed the state (a write into an empty
+ * pipe, already at its wait begin if it blocks) or opened it (a read that
+ * drains the pipe). Not covered: F_SETPIPE_SZ or splice changing the state
+ * inside a gap; the flags then describe the start of the gap only.
+ *
+ * Pure: nothing is changed, so [2] can call it once per decision and keep
+ * the values in its snap. @now = 0 reads the clock only if an interval is
+ * open. Caller holds pipe->mutex.
  */
 void pipe_adapt_time_signals(struct pipe_inode_info *p, u64 now,
 			     u64 *empty_ns, u64 *below_half_ns,
-			     bool *empty_now, bool *below_half_now);
+			     bool *empty_gap, bool *below_half_gap);
 
 /*
  * [3] reserved capacity of all pipes in slots: debugfs total_slots and

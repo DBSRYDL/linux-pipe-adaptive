@@ -674,10 +674,13 @@ static void test_blocked_writer_is_not_idle(void)
 }
 
 /*
- * #3: the [1] time signals as [2] sees them. A state that is still open
- * at decision time also covered the idle windows; those are taken out so
- * the ratio stays within the active window. Requirement 4: a blocked writer
- * means no idle windows, so nothing is taken out.
+ * #3: the [1] time signals as [2] sees them. A state that was open before
+ * an idle gap also covered the idle windows; those are taken out so the
+ * ratio stays within the active window. The flag is the state before the
+ * call that ends the gap (the previous tick), not the state at decision
+ * time: that call may close the state (A, B, D, E below) or open it (C).
+ * Requirement 4: a blocked writer means no idle windows, so nothing is
+ * taken out.
  */
 static void test_time_signal_delta(void)
 {
@@ -687,18 +690,42 @@ static void test_time_signal_delta(void)
 	/* busy window: the delta is used as it is */
 	pa_delta_set_time(&d, 100, 100, 0);
 	CHECK(pa_time_signal_delta(70 * ms, 10 * ms, true, &d) == 60 * ms,
-	      "busy, open");
+	      "busy, open before");
 	CHECK(pa_time_signal_delta(70 * ms, 10 * ms, false, &d) == 60 * ms,
-	      "busy, closed");
+	      "busy, closed before");
 
-	/* 3 s gap without I/O: 29 idle windows + 100 ms active */
+	/*
+	 * 3 s gap without I/O: 29 idle windows + 100 ms active.
+	 * A, B: the pipe is empty for the gap and the write that ends the
+	 * gap closes the state before the decision. The gap is in the total
+	 * all the same, so it is taken out: 50 ms, not the 100 ms cap.
+	 */
 	pa_delta_set_time(&d, 3000, 100, 0);
 	CHECK(pa_time_signal_delta(2950 * ms, 0, true, &d) == 50 * ms,
-	      "idle gap, open: 2950 - 2900 ms");
-	CHECK(pa_time_signal_delta(2950 * ms, 0, false, &d) == 100 * ms,
-	      "idle gap, closed: capped at the active window");
+	      "idle gap, open in the gap: 2950 - 2900 ms");
 	CHECK(pa_time_signal_delta(2000 * ms, 0, true, &d) == 0,
-	      "idle gap, open, less than the idle time: 0");
+	      "idle gap, open in the gap, less than the idle time: 0");
+	/*
+	 * C: empty for 61 ms, then data sits in the pipe for the gap and the
+	 * read that ends the gap drains it. Open at decision time, but the
+	 * gap is not in the total: nothing is taken out, the 61 ms stay.
+	 */
+	CHECK(pa_time_signal_delta(61 * ms, 0, false, &d) == 61 * ms,
+	      "idle gap, closed in the gap: active part kept");
+	CHECK(pa_time_signal_delta(2950 * ms, 0, false, &d) == 100 * ms,
+	      "idle gap, closed in the gap: only capped at the active window");
+
+	/*
+	 * D: empty for the gap; the write that ends it blocks on the full
+	 * pipe (the state closes at its wait begin) and is interrupted, so
+	 * no writer waits at its tick. 3032 ms since the last decision,
+	 * empty for 2990 of them.
+	 */
+	pa_delta_set_time(&d, 3032, 100, 0);
+	CHECK(d.idle_windows == 29 && d.elapsed_ms == 132,
+	      "interrupted write: 29 idle windows, 132 ms active");
+	CHECK(pa_time_signal_delta(2990 * ms, 0, true, &d) == 90 * ms,
+	      "interrupted write: 2990 - 2900 ms");
 
 	/* requirement 4: a blocked writer, no idle windows, no correction */
 	pa_delta_set_time(&d, 3000, 100, 1);
@@ -733,6 +760,33 @@ static void test_time_signal_delta(void)
 		d.below_half_ns = pa_time_signal_delta(2950 * ms, 0, true, &d);
 		CHECK(decide(&ps, &d, PA_GROW_G4, 0, &pp) == 32,
 		      "G4 after a gap: 50%% of the active window grows");
+	}
+
+	/*
+	 * E: at least half full for 95 ms with one full wait, drained, then a
+	 * gap that a large write ends, closing "below half". 3005 ms since
+	 * the last decision, below half for 2910 of them: 10 ms of the 105 ms
+	 * active window, under the 10% line of G4. Judged by the state at
+	 * decision time (closed) the gap would stay in: 100%, and a grow.
+	 */
+	{
+		struct pa_params pp = params();
+		struct pa_policy_state ps = { 0 };
+
+		d = win(16);
+		d.full_waits = 1;
+		pa_delta_set_time(&d, 3005, 100, 0);
+		CHECK(d.idle_windows == 29 && d.elapsed_ms == 105,
+		      "G4 gap: 29 idle windows, 105 ms active");
+		d.below_half_ns = pa_time_signal_delta(2910 * ms, 0, true, &d);
+		CHECK(d.below_half_ns == 10 * ms, "G4 gap: 2910 - 2900 ms");
+		CHECK(decide(&ps, &d, PA_GROW_G4, 0, &pp) == 16,
+		      "G4, gap closed by the write that ends it: no grow");
+
+		memset(&ps, 0, sizeof(ps));
+		d.below_half_ns = pa_time_signal_delta(2910 * ms, 0, false, &d);
+		CHECK(d.below_half_ns == 105 * ms,
+		      "G4 gap: left in, the cap is all that applies");
 	}
 }
 
