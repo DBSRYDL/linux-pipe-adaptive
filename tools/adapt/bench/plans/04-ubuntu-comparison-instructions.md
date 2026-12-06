@@ -1,141 +1,97 @@
-# Ubuntu 노트북에서 원본 커널과 우리 구현 비교 실행 지시서
+# Ubuntu 노트북에서 원본 커널과 우리 커널 직접 비교하기
 
-작성일: 2026-12-07. 아래 내용을 Claude Code에 전달해 실행한다. 이 문서는 실행 지시서이며 새 실행 코드나 측정 결과가 아니다.
+작성일 2026-12-07. 이 지시서를 Claude Code에 전달한다. 친구 노트북에 설치된 Ubuntu에서 원본 커널과 우리 커널을 번갈아 부팅해 벤치마크한다. Ubuntu·프로그램·데이터·디스크는 그대로 사용하므로 VM 디스크 이미지와 KVM은 필요 없다.
 
 ## Claude Code에 전달할 작업
 
-친구의 Ubuntu 노트북에서 아래 실험을 환경 준비부터 실행·검증·결과 정리까지 수행해라. 계획 설명만 하고 끝내지 말고 기존 프로그램과 명령을 실제로 실행해라.
+저장소는 [DBSRYDL/linux-pipe-adaptive](https://github.com/DBSRYDL/linux-pipe-adaptive)다. 먼저 현재 Ubuntu 커널에서 측정 환경을 준비하고 원본 결과를 저장해라. 우리 커널은 `origin/main`의 커밋 하나로 빌드하고, 노트북 주인이 부팅 메뉴에서 그 커널을 선택하면 같은 측정을 이어가라.
 
-- 저장소: https://github.com/DBSRYDL/linux-pipe-adaptive
-- 구현과 도구: 실행 시작 시 `origin/main`을 확인하고 정확한 SHA를 고정한다.
-- 참고 계획: `docs/real-workload-plans`의 `tools/adapt/bench/plans/`.
-- **원본 기준선은 친구 노트북에서 처음 확인한 현재 실행 중인 Ubuntu 커널이다.** `uname -r`로 버전을 기록하고 그 커널의 `/boot/vmlinuz-<버전>`을 그대로 사용한다. 원본을 `6a0d8f94f`나 다른 버전으로 대체하거나 새로 빌드하지 않는다.
-- 추가 커널 기능·새 실행기·새 debugfs 관측 기능을 구현하지 않는다. 기존 소스는 보존한다. 패키지 설치, 기존 코드 컴파일, VM 설정·이미지 준비, 데이터 적재, 명령 조합·반복·통계 계산은 허용되는 실행 준비다.
-- 실험은 KVM VM 안에서 수행하고 호스트 Ubuntu는 유지한다. 호스트의 GRUB·기본 부팅 커널·Secure Boot 설정을 변경하는 방식은 이번 지시 범위에 넣지 않는다.
-- 기존 W1–W6와 W3-E, 실제 워크로드 **tar/pigz, minimap2/samtools, pg_dump/pigz 세 종류를 모두 실행 대상으로 포함한다.** 이전 계획의 pg_dump 보류는 이번 지시에서 해제한다.
-- 작업 진행은 한국어로 보고하고 실행 명령·원본 로그·CSV·환경·검증 결과를 보관한다. GitHub 게시나 팀원 메시지 전송은 별도 요청 전까지 하지 않는다.
+- 원본은 시작 시 `uname -r`로 확인한 현재 Ubuntu 커널이다. 해당 버전의 기존 바이너리를 사용한다.
+- 기존 W1–W6와 W3-E, 실제 워크로드 `tar | pigz`, `minimap2 | samtools sort`, `pg_dump | pigz`를 모두 범위에 넣는다. 세 실제 워크로드의 예비실험을 각각 수행하고, 예비 결과로 정식 반복 조건을 정한다.
+- 기존 `pipebench`, 계획 생성기와 분석 도구를 사용한다. 수정 범위는 빌드 설정과 실험 준비·명령 실행이다. 커널 로직, 실행기, 관측 기능의 추가 구현은 이번 실험 범위 밖이다.
+- 설치할 커널과 부팅 절차를 노트북 주인에게 보여 준 뒤 설치·부팅을 진행한다. 기존 Ubuntu 커널과 복귀 경로를 보존한다. 자동 재부팅은 하지 않는다.
+- 결과와 재개 기록은 로컬에 저장한다.
 
-## 1. 비교가 의미하는 범위
+## 1. 비교 설정
 
-현재 Ubuntu 커널과 우리 구현의 Linux 5.4.214 계열은 버전·빌드 설정이 다를 수 있다. 요청한 원본 기준선은 유지하되 결과를 **현재 Ubuntu 커널과 우리 커널 구성의 비교**로 설명한다. 차이를 adaptive 알고리즘의 효과만으로 귀속하지 않는다.
+| 설정 ID | 직접 부팅할 커널 | pipe 설정 |
+|---|---|---|
+| U64 | 처음 확인한 Ubuntu 원본 | 기본 용량과 페이지 크기를 확인. 64 KiB일 때 U64 표기 |
+| U1M | 같은 Ubuntu 원본 | 대상 pipe에만 수동 1 MiB |
+| A64 | 우리 커널 | adaptive off, 기본 64 KiB 확인 |
+| A1M | 우리 커널 | adaptive off, 대상 pipe에만 수동 1 MiB |
+| G3S1 | 우리 커널 | adaptive on, G3-S1, 16–256 slot |
+| G4S1 | 우리 커널 | adaptive on, G4-S1, 16–256 slot |
 
-정책 효과를 보기 위해 우리 커널의 adaptive off 기준선도 함께 측정한다. 호스트 원본과 우리 VM을 직접 비교하면 가상화 효과가 섞이므로, 원본 커널도 같은 QEMU/KVM 조건과 같은 사용자 공간에서 부팅한다.
+G3S1/U64와 G4S1/U64는 두 커널 구성 전체의 비교다. 커널 버전과 빌드 설정의 차이도 포함하므로 adaptive 자체의 효과는 같은 우리 커널에서 off와 on을 비교해 설명한다. G3S1/A64, G4S1/A64, 각 정책/A1M도 보고한다. 일반적인 4 KiB 페이지가 아니거나 기본 pipe가 64 KiB가 아니면 실제 용량을 기록하고 같은 용량이라고 가정하지 않는다.
 
-| 설정 ID | 부팅할 커널 | pipe 설정 | 비교 목적 |
-|---|---|---|---|
-| U64 | 처음 확인한 Ubuntu 원본 바이너리 | 기본 64 KiB 확인 | 친구 환경의 원본 기준선 |
-| U1M | 위와 동일 | 대상 pipe에만 수동 1 MiB | 원본의 큰 버퍼 기준선 |
-| A64 | 우리 커널 | adaptive off, 기본 64 KiB 확인 | 우리 커널의 고정 기준선 |
-| A1M | 위와 동일 | adaptive off, 대상 pipe 수동 1 MiB | 정책 성능 기준선 |
-| G3S1 | 위와 동일 | on, G3-S1, 16–256 slot | 유력 정책 |
-| G4S1 | 위와 동일 | on, G4-S1, 16–256 slot | 비교 정책 |
+## 2. 원본 부팅에서 환경 준비와 측정
 
-주 결과는 G3S1/U64, G4S1/U64다. 원인 해석을 위해 A64/U64, A1M/U1M 및 각 정책/A1M도 함께 보고한다. 사용자 공간·도구·입력·CPU·QEMU·RAM·가상 디스크·cache 조건은 비교 내에서 고정한다.
-
-## 2. 호스트 조사와 준비
-
-기존 작업 파일을 확인하고 덮어쓰지 않는다. 저장소 밖의 전용 실험 디렉터리를 정해 `LAB` 변수로 사용한다. HOME 같은 시스템 변수를 재정의하지 않는다. sudo가 필요하지만 사용할 수 없으면 비밀번호를 수집하지 말고 필요한 관리자 명령과 중단 위치를 보고한다.
+전용 로컬 디렉터리를 `LAB`으로 정한다. 저장소의 Linux 전체 체크아웃에서 구현·도구 SHA를 고정한다. 아래 기록은 재부팅 후에도 접근할 수 있는 디스크에 저장한다.
 
 ```bash
 uname -a
 cat /etc/os-release
+cat /proc/sys/kernel/random/boot_id
+getconf PAGESIZE
 lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE,MAXMHZ
+findmnt -n -o SOURCE,FSTYPE /
+findmnt -n -o TARGET,SOURCE,FSTYPE -T /boot
+lsblk -f
 free -h
-df -h .
-test -r /dev/kvm && test -w /dev/kvm
-qemu-system-x86_64 --version
+df -h . /boot
 ```
 
-패키지는 설치 상태를 먼저 확인하고 필요한 항목만 설치한다. 기본 후보는 build-essential, flex, bison, bc, libelf-dev, libssl-dev, cpio, gzip, python3, git, qemu-system-x86, qemu-utils, busybox-static, cloud-image-utils, openssh-client, curl, xz-utils다. VM 사용자 공간에는 GNU tar, pigz, minimap2, samtools, PostgreSQL server/client, util-linux, time과 데이터 준비 도구를 설치한다. 실제 패키지 제공 여부·버전은 Ubuntu release에 맞춰 확인한다.
+`uname -r`, `/boot/vmlinuz-<release>`와 `/boot/config-<release>`의 hash, 부팅 모드, 현재 Secure Boot 상태, 저장장치와 루트 파일시스템을 확인한다. 권한이 필요한 파일의 hash는 승인된 읽기 권한으로 구한다. 시작한 원본 release와 커널 패키지를 manifest에 고정한다.
 
-- 전원 연결, suspend 방지, CPU governor·turbo·온도·동시 부하를 기록한다. 빌드·다운로드와 성능 측정을 동시에 돌리지 않는다.
-- 기본 VM은 4 vCPU·4 GiB다. 실제 가용 RAM과 디스크에 맞춰 정하고 모든 설정에 동일 적용한다. 기존 synthetic runner는 4 vCPU가 고정이다. 물리 코어가 부족하면 oversubscription을 명시한다.
-- 서로 다른 물리 코어의 호스트 CPU 목록을 골라 `HOST_CPUS`에 기록한다. 다른 장비의 `0,2,4,6`을 복사하지 않는다.
-- KVM을 실제 부팅으로 확인한다. TCG로 대체한 성능 결과는 만들지 않는다. 노트북 아키텍처가 x86_64가 아니거나 KVM이 불가능하면 해당 이유를 보고한다.
+필요한 빌드 도구와 GNU tar, pigz, minimap2, samtools, PostgreSQL, util-linux, BusyBox 등을 설치 가능한 버전으로 준비한다. 설치·다운로드·빌드·데이터 적재는 성능 측정과 분리한다. 자동 패키지 갱신으로 부팅 커널이나 도구가 달라졌는지 각 세션에서 확인한다. 전원 연결, CPU governor, 터보, 온도, CPU 배치와 실행 계정을 기록한다. 같은 작업량·cache 준비·CPU 배치에서 순차 측정한다.
 
-원본은 작업 시작 때 한 번 고정한다. 도중 패키지 갱신으로 새 커널이 생겨도 원본을 바꾸지 않는다.
-
-```bash
-ORIGINAL_RELEASE=$(uname -r)
-printf '%s\n' "$ORIGINAL_RELEASE"
-ls -l "/boot/vmlinuz-$ORIGINAL_RELEASE"
-# 필요 시 sudo로 전용 LAB 안에 읽기용 복사본을 만든다.
-# vmlinuz, 해당 config, initrd(있으면), 모듈 경로와 SHA256을 기록한다.
-```
-
-`/boot`에 정확한 바이너리가 없으면 설치된 동일 버전 패키지에서 확보할 방법을 확인한다. 다른 버전으로 조용히 바꾸지 않는다. 이 경우에도 가능한 환경 준비와 다른 검증은 계속하고 원본 확보 문제를 분리해 보고한다.
-
-## 3. 우리 커널과 기존 도구 준비
-
-Linux 파일시스템의 완전한 소스 체크아웃을 사용한다. main을 fetch한 뒤 실험 SHA를 고정한 전용 checkout/worktree에서 빌드한다. 문서 브랜치의 오래된 커널을 실수로 측정하지 않는다.
-
-먼저 `tools/adapt/README.md`, `bench/README.md`, `run_bench.sh`, `plan.py`, `pipebench.c`, `analyze.py`를 읽고 실제 지원 옵션을 확인한다. 기존 검사와 우리 커널 smoke를 수행한다.
+기존 테스트와 벤치 바이너리는 아래처럼 준비한다. 프로그램은 같은 바이너리와 파일시스템에서 실행한다.
 
 ```bash
 python3 -m unittest discover -s tools/adapt/tests -p 'test_*.py'
-bash tools/adapt/run_qemu_test.sh
-bash tools/adapt/run_qemu_test.sh --selftest
-bash tools/adapt/bench/run_bench.sh smoke --host-cpus "$HOST_CPUS"
+gcc -O2 -Wall -Wextra -Werror -o "$LAB/pipebench" tools/adapt/bench/pipebench.c
 ```
 
-smoke의 축소 데이터 결과는 기능 확인용으로 분리한다. 원본에는 adaptive sysctl이 없으므로 우리 제약 selftest를 그대로 실행하지 않는다. 오래된 커널이 호스트 최신 compiler에서 빌드되지 않으면 먼저 호환되는 toolchain이나 빌드용 환경을 사용한다. 소스를 임의 패치해 새 구현을 만들지 말고 compiler·빌드 로그·실제 실패 원인을 남긴다.
+이 부팅에서 먼저 4–7절의 U64·U1M 예비 비교를 수행한다. 새 커널 부팅 전에 명령·결과·실패 항목과 다음 실행 지점을 `resume.md`에 기록한다. 준비 1회와 측정 3회를 기본 예비 반복으로 삼는다. 기존 W1–W6도 정식 진입 전에는 아래 계획의 반복 옵션을 예비 횟수로 바꾼다.
 
-**기존 `run_bench.sh --src`는 소스 트리 경로다. Ubuntu vmlinuz 파일을 넘기는 옵션이 아니다.** 원본 바이너리 부팅은 다음 단계처럼 기존 plan·initramfs와 QEMU 명령을 재사용한다. 존재하지 않는 `--kernel` 같은 옵션을 만들어 설명하지 않는다.
+## 3. 우리 커널 빌드와 직접 부팅
 
-## 4. 기존 W1–W6와 W3-E 전체 비교
+Ubuntu의 기존 `/boot/config-<원본 release>`를 별도 빌드 디렉터리의 시작점으로 사용하고 대상 소스 버전에 맞추어 `olddefconfig`를 적용한다. 최종 설정에서 루트 디스크, 파일시스템, 부팅·initramfs, 실제 사용 중인 암호화/LVM, 네트워크와 입력 장치의 호환성을 확인한다. 정책 카운터가 필요하면 `CONFIG_DEBUG_FS`도 확인한다. `tools/adapt/config-perf`는 ATA와 ext4가 꺼져 있는 QEMU 게스트용 설정이다. 노트북 부팅에는 장비에 맞춘 설정을 쓴다.
 
-기존 실행기의 plan 생성·static pipebench·BusyBox initramfs·로그 추출을 재사용한다. 커널을 바꿔 부팅하는 데 필요한 명령 조합만 수행한다.
+커널에 `-lpa-bench-<짧은 SHA>`처럼 고유 release 접미사를 지정하고 build SHA·최종 `.config`·toolchain을 기록한다. 디스크 공간과 필요한 장치의 Linux 5.4 드라이버 지원을 확인한다. 컴파일에 실패하면 호환 toolchain과 빌드 설정을 확인하고, 장치 지원이나 사용자 공간 호환성이 부족하면 해당 이유를 `resume.md`에 남긴다.
 
-1. `run_bench.sh`가 생성한 perf 빌드와 initramfs를 찾고 경로를 기록한다. 재포장할 때 전용 디렉터리에서 `/plan`만 교체하고 기존 init와 바이너리를 유지한다.
-2. 원본 plan은 아래 명령으로 생성한다. 원본 커널에 adaptive sysctl을 쓰지 않는다.
+빌드가 끝나면 설치 전에 새 release, 모듈 디렉터리, 기존 원본 부팅 항목, `/boot` 여유, 새 initramfs에 필요한 드라이버를 확인한다. 노트북 주인의 승인 후 Ubuntu의 설치 절차로 별도 커널과 그 버전의 모듈·부팅용 initramfs를 설치한다. 모듈이 필요한 빌드는 모듈을 먼저 설치한다. 이 initramfs는 Ubuntu를 부팅할 때 쓰는 파일이다. [Linux 커널 설치 안내](https://docs.kernel.org/admin-guide/verify-bugs-and-bisect-regressions.html)
+
+Secure Boot가 활성화돼 있다면 신뢰된 서명·모듈 로딩 절차를 장비 주인과 확인한다. 현재 보안 설정에서 시험 커널을 부팅할 수 없으면 원본 측정 결과를 보관하고 막힌 이유를 기록한다. [Ubuntu Secure Boot 안내](https://documentation.ubuntu.com/security/security-features/platform-protections/secure-boot/)
+
+노트북 주인이 부팅 메뉴에서 우리 커널을 선택해 일회성으로 부팅한다. 부팅 실패 시 원래 Ubuntu 항목을 선택해 복귀한다. 부팅 직후 `uname -r`, boot ID, `/proc/cmdline`, `/proc/sys/fs/pipe-adaptive` 존재 여부를 확인하고 예상한 release와 다르면 측정 전에 해결한다. 우리 커널이 맞으면 4–7절의 A64·A1M·G3S1·G4S1을 실행한다.
+
+## 4. 기존 W1–W6와 W3-E를 Ubuntu에서 직접 실행
+
+`run_bench.sh`와 `bench/init`은 QEMU 게스트를 전제로 한다. 특히 `bench/init`은 마지막에 강제 재부팅하므로 Ubuntu에서 호출하지 않는다. `plan.py`가 만든 명령 목록과 이미 빌드한 `pipebench`를 사용한다.
 
 ```bash
 python3 tools/adapt/bench/plan.py baseline --no-adaptive \
   --reps 5 --warmup 2 --pins same,diff > "$LAB/plan-ubuntu"
+python3 tools/adapt/bench/plan.py baseline \
+  --reps 5 --warmup 2 --pins same,diff > "$LAB/plan-adaptive-off"
+python3 tools/adapt/bench/plan.py pair --grow 3 --shrink 1 \
+  --reps 5 --warmup 2 --pins same,diff > "$LAB/plan-g3s1"
+python3 tools/adapt/bench/plan.py pair --grow 4 --shrink 1 \
+  --reps 5 --warmup 2 --pins same,diff > "$LAB/plan-g4s1"
 ```
 
-3. 원본 vmlinuz와 준비한 benchmark initramfs를 QEMU/KVM에서 직접 부팅한다. QEMU 인자는 기존 runner의 console, panic, stdin `/dev/null`, timeout, CPU topology와 동일하게 한다. `-kernel`만 원본 복사본으로 지정한다. host kernel용 initrd 대신 benchmark initramfs를 사용한다.
-4. 우리 baseline, G3-S1, G4-S1은 기존 runner로 수행한다.
+원본 부팅에서는 `plan-ubuntu`만, 우리 부팅에서는 나머지 세 계획을 실행한다. 기능 확인용 목록에는 작은 `--scale`과 1회 반복을 적용한다. 예비 비교에서는 원래 데이터 크기를 사용한다. 정식 W3-E의 반복은 `plan.py`의 준비 0회·측정 최대 3회 규칙을 따른다.
 
-```bash
-bash tools/adapt/bench/run_bench.sh baseline \
-  --host-cpus "$HOST_CPUS" --tag roundA --reps 5 --warmup 2
-bash tools/adapt/bench/run_bench.sh pair --grow 3 --shrink 1 \
-  --host-cpus "$HOST_CPUS" --tag roundA --reps 5 --warmup 2
-bash tools/adapt/bench/run_bench.sh pair --grow 4 --shrink 1 \
-  --host-cpus "$HOST_CPUS" --tag roundA --reps 5 --warmup 2
-```
+- `gen`·`run` 줄은 앞의 동사와 인자를 구분해 기존 `"$LAB/pipebench"`로 실행한다. `gen`의 `/tmp/tree`·`/tmp/big.txt` 및 W6 명령의 해당 경로는 실험 디렉터리로 치환한다. 실제 BusyBox 절대 경로를 사용한다. plan의 공백 구분 형식에 맞게 실험 경로는 공백 없는 경로로 잡고, 목록을 셸 `eval`로 실행하지 않는다.
+- `sysctl` 줄은 Linux의 `fs.<이름>` 설정에 적용한다. **호스트 전체에 적용되는 변경이다.** 변경 전 값과 소유자 동의를 기록하고, 성공·실패·중단 시 처음 값으로 복구한다. 특히 W5의 soft limit은 plan 끝의 상수 대신 원래 호스트 값으로 복구한다. 1 MiB 설정이 권한이나 UID 한도로 실패하면 실제 오류를 남긴다. 일부 설정만 root로 실행하지 않는다.
+- 기존 `same/diff`는 CPU 0·1 및 시스템의 마지막 CPU를 선택한다. 선택된 CPU가 온라인이고 허용 집합에 있는지, 서로 다른 코어 조건이 실제 물리 코어를 쓰는지 기록한다. 장비에서 지원되지 않는 배치는 미실행 사유를 남기거나 양쪽에 동일한 대체 배치를 먼저 정한다.
+- `BENCH_ROW`와 자식 종료 코드를 보관하고 `plan.py --rows`와 대조한다. 모든 명령이 성공하고 행 수가 맞을 때만 `BENCH_DONE runs=<실행한 run 수> failed=0`을 붙여 `analyze.py extract`로 확인할 수 있다. 커널 경고는 각 실행의 커널 로그에서 별도로 점검한다. 메타데이터에 `execution_mode=native`, 실제 kernel release·hash, boot ID, workload version을 남긴다. 분석기의 가속기 분류는 기존 QEMU 결과용이므로 네이티브 결과는 부팅별 원시 CSV에서 직접 집계한다.
 
-5. `roundB`로 별도 부팅에서 반복한다. 원본도 같은 round의 별도 부팅으로 반복한다. W3-E는 plan.py의 예외인 준비 0회·측정 3회를 유지하고 manifest에 기록한다.
-6. 원본 로그도 `analyze.py extract`로 검증한다. `--rows`는 해당 plan 명령의 `--rows` 값으로 정한다. 메타데이터에 실제 Ubuntu release·바이너리 hash·profile·round·KVM을 기록하고 `kernel_source_commit`에 우리 SHA를 넣지 않는다.
-7. `analyze.py summary`는 서로 다른 커널의 비율을 자동 비교하지 않는다. 동일 커널 비교를 유지하고, 커널 간 비교표는 원시 중앙값을 읽어 별도로 계산한다.
+우리 커널의 수집·판단 비용도 비교하려면 `pair --grow 3 --shrink 1 --min-slots 16 --max-slots 16`으로 기존 계획을 추가 생성한다. `decide > 0`, `grow=shrink=0`인지 확인한다. 기존 15개 정책 전체 재탐색은 G3-S1/G4-S1 비교와 별도 범위로 유지한다.
 
-우리 커널에는 기본 정책 비교 외에 아래 수집·판단 비용 조건도 수행한다. G3가 켜졌지만 크기 변화가 없는지 `decide > 0`, grow=shrink=0을 확인한다.
-
-```bash
-bash tools/adapt/bench/run_bench.sh pair --grow 3 --shrink 1 \
-  --min-slots 16 --max-slots 16 --host-cpus "$HOST_CPUS" \
-  --tag roundA --reps 5 --warmup 2
-```
-
-이 조건도 roundB에서 반복한다. 15개 정책 전체 재탐색은 필수 비교와 구분한다. 필요하면 기존 `run_bench.sh policy`를 그대로 사용할 수 있으며 추가 소스 구현은 필요 없다.
-
-## 5. 실제 프로그램용 VM 준비
-
-세 실제 프로그램에는 일반 Ubuntu 사용자 공간이 필요하다. 호스트 Ubuntu를 재설치하지 말고 **공식 사전 제작 Ubuntu cloud image**를 받아 재사용한다. 초기 후보는 Ubuntu 22.04 amd64이며 실제 이미지 URL·날짜·checksum을 고정한다. 우리 5.4 커널에서 사용자 공간이 부팅되는지 먼저 확인한다. [공식 이미지](https://cloud-images.ubuntu.com/jammy/)
-
-cloud-init 설정과 SSH 키·포트·디스크 크기를 전용 LAB 안에 준비하고 기존 QEMU/cloud-localds 도구로 부팅한다. 패키지와 데이터 설치는 stock 이미지 커널에서 먼저 해도 되지만 **그 부팅은 원본 성능 측정으로 세지 않는다.** 준비 완료 뒤 깨끗하게 종료하고 동일한 준비 이미지에서 각 실험용 overlay를 만든다.
-
-실제 비교에 사용할 커널은 다음 둘이다.
-
-- **원본**: 친구의 `ORIGINAL_RELEASE`와 정확히 같은 vmlinuz·해당 initrd/모듈. host 파일에서 가져오거나 동일 설치 패키지를 사용한다. 다른 버전 cloud image 커널로 대체하지 않는다.
-- **우리 구현**: 고정한 main 소스에서 빌드. 일반 디스크 부팅용으로 생성한 `.config`에서 virtio PCI/block, 실제 root filesystem, Unix socket과 필요한 network 장치를 활성화할 수 있다. 필요한 모듈은 해당 이미지에 설치한다. 이는 환경용 config·빌드 산출물이며 커널 로직·추적 파일 수정은 하지 않는다.
-
-원본/우리 양쪽에서 동일한 root filesystem·바이너리·데이터와 동일 QEMU 장치를 사용한다. 원본 config와 우리 config의 차이, synthetic perf profile과 real profile 차이를 별도 보관한다. 존재하지 않는 root partition이나 드라이버 이름을 추측하지 말고 이미지와 실제 부팅을 확인한다.
-
-각 부팅에서 `uname -r`, `/proc/version`, boot_id, vCPU 수, clocksource, sysctl 유무를 확인한다. 원본 부팅에서 release가 처음 고정한 값과 다르거나 우리 부팅에서 adaptive sysctl이 없으면 그 실행을 성능 결과에서 제외하고 부팅 문제를 해결한다. **호스트 Ubuntu에서 프로그램만 실행해서 우리 커널을 시험했다고 쓰지 않는다.**
-
-## 6. 실제 데이터와 프로그램 준비
+## 5. 실제 데이터와 프로그램 준비
 
 세 종류를 모두 최소 한 셀 이상 실행한다. 노트북 자원에 맞는 실제 데이터 부분집합을 정식 전에 고정하고, 원본·우리 양쪽에 같은 파일을 사용한다.
 
@@ -147,11 +103,11 @@ cloud-init 설정과 SSH 키·포트·디스크 크기를 전용 LAB 안에 준�
 
 상세 출처·검증은 [1순위](01-tar-pigz.md), [2순위](02-minimap2-samtools.md), [3순위](03-pgdump-pigz.md)를 따른다. 기본 첫 입력은 FASTQ 100,000 pair, IMDb 100,000행 같은 작은 실제 부분집합으로 기능을 확인하고, 실행 시간이 충분하면 1,000,000 이상으로 늘려 예비 크기를 확정한다. 표본 추출 규칙·행/read 수·hash를 보존한다. 반복 복제나 sleep으로 부하를 꾸미지 않는다.
 
-DB는 VM 안에만 전용으로 만든다. 서버·pg_dump·psql major를 맞추고 기본 배포판 패키지를 우선 사용한다. DB 생성·적재·내용 검증을 끝내 동일한 준비 이미지에 보관한다. 인증은 반복 실행에 사용자 입력이 필요 없게 게스트 내부에서 구성하고 비밀번호·개인키를 결과에 출력하지 않는다. DB 실험에서만 서버를 켜거나 동일한 유휴 상태를 모든 비교에 유지한다.
+DB는 기존 서비스와 분리한 전용 로컬 인스턴스를 사용한다. 서버·pg_dump·psql major를 맞추고 배포판 패키지를 우선 사용한다. 적재 및 내용 검증을 측정 전에 끝내고 실험 동안 같은 데이터를 유지한다. 로컬 접속 인증을 준비하고 비밀번호는 로그에서 제외한다. 두 커널에서 PostgreSQL 시작과 캐시 준비를 동일하게 수행한다.
 
-## 7. 기존 pipebench exec로 세 종류 실행
+## 6. 기존 pipebench exec로 세 종류 실행
 
-기존 pipebench를 한 번 static 빌드해 양쪽 VM에 동일 바이너리로 복사한다. CPU 집합과 파일 출력은 기존 `--pin none`, `taskset`, `sh -c 'exec ... > 파일'`을 조합한다. 아래는 4 vCPU 예시이며 실제 바이너리 절대 경로를 확인한다.
+2절에서 빌드한 동일한 pipebench로 실행한다. CPU 배치와 파일 출력에는 기존 `--pin none`, `taskset`, `sh -c`를 사용한다. 아래 CPU 번호는 예시다. 온라인 CPU와 물리 코어 구조를 확인해 두 부팅에 같은 배치를 사용한다.
 
 출력을 저장하는 셸은 단순 redirection 후 exec하며 추가 pipe를 만들지 않는다. 각 반복은 `--warmup 0 --reps 1`로 실행하고 바깥 반복 명령에서 고유 RUN_OUT을 만든다. 이를 통해 준비·측정 실행의 결과 파일이 서로 덮어써지지 않게 한다. stderr와 원본 CSV도 일반 파일로 저장한다.
 
@@ -160,13 +116,13 @@ DB는 VM 안에만 전용으로 만든다. 서버·pg_dump·psql major를 맞추
 - U64/A64: `--size` 생략, 새 pipe 기본 크기 확인. 우리 커널은 adaptive=0.
 - U1M/A1M: `--size 1m`, 우리 커널은 adaptive=0.
 - G3S1/G4S1: `--size` 생략. 우리 커널의 min=16/max=256, window=100 ms, params 기본, debug=0, grow=3 또는 4, shrink=1, adaptive=1.
-- 원본에서 존재하지 않는 adaptive sysctl을 쓰거나 원본이라고 가정해 우리 sysctl을 무조건 off 처리하지 않는다. 부팅 식별 뒤 해당 설정을 적용한다.
+- 부팅된 커널과 비교 ID를 확인하고 그 설정에 해당하는 sysctl만 적용한다. 원본 비교에서는 adaptive sysctl을 사용하지 않는다.
 - 예제의 `SIZE_ARGS`는 Bash 배열이며 fixed1m에서 `( --size 1m )`, 나머지에서 `()`로 설정한다. CFG는 설정 ID다. 변수·경로는 실행 전에 실제 값으로 정한다.
 
 ### tar와 pigz
 
 ```bash
-taskset -c 3 /opt/lpa/pipebench exec --header --pin none \
+taskset -c 3 "$LAB/pipebench" exec --header --pin none \
   --config "$CFG" --label REAL --variant tar-pigz-L1-P2 \
   --bytes "$TAR_BYTES" --warmup 0 --reps 1 "${SIZE_ARGS[@]}" \
   -- /usr/bin/taskset -c 0 /usr/bin/tar --sort=name -cf - -C "$TAR_ROOT" . \
@@ -181,7 +137,7 @@ taskset -c 3 /opt/lpa/pipebench exec --header --pin none \
 ### minimap2와 samtools sort
 
 ```bash
-taskset -c 3 /opt/lpa/pipebench exec --header --pin none \
+taskset -c 3 "$LAB/pipebench" exec --header --pin none \
   --config "$CFG" --label REAL --variant minimap2-sort \
   --bytes "$FASTQ_BYTES" --warmup 0 --reps 1 "${SIZE_ARGS[@]}" \
   -- /usr/bin/taskset -c 0,1 /usr/bin/minimap2 -t 2 -ax sr \
@@ -196,7 +152,7 @@ index는 측정 밖에서 short-read preset으로 생성한다. 검증은 quickc
 ### pg_dump와 pigz
 
 ```bash
-taskset -c 3 /opt/lpa/pipebench exec --header --pin none \
+taskset -c 3 "$LAB/pipebench" exec --header --pin none \
   --config "$CFG" --label REAL --variant pgdump-pigz-L1-P2 \
   --bytes "$SQL_BYTES" --warmup 0 --reps 1 "${SIZE_ARGS[@]}" \
   -- /usr/bin/taskset -c 0 /usr/bin/pg_dump -d "$BENCH_DB" \
@@ -207,41 +163,22 @@ taskset -c 3 /opt/lpa/pipebench exec --header --pin none \
   >"$RUN_OUT/bench.csv" 2>"$RUN_OUT/program.stderr"
 ```
 
-게스트의 접속 인증을 먼저 검증한다. 접속 사용자·socket·port는 환경변수 등으로 고정하고 필요하면 실제 설치된 같은 major의 pg_dump 절대 경로를 사용한다.
+전용 DB의 로컬 접속 인증을 먼저 검증한다. 접속 사용자·socket·port는 환경변수 등으로 고정하고 필요하면 실제 설치된 같은 major의 pg_dump 절대 경로를 사용한다.
 
 SQL_BYTES는 준비 실행에서 구하고 전체 시간도 함께 보고한다. 압축 검사 후 별도의 빈 검증 DB에 `pigz -dc | psql -X -v ON_ERROR_STOP=1`로 복원하고 schema·행 수·NULL 수·내용 digest를 비교한다. 복원은 측정 밖에서 수행한다.
 
-## 8. 관측 범위 맞추기
+## 7. 관측 범위와 결과 해석
 
-추가 관측 코드를 만들지 않는다. 기존 main의 `total_slots`는 내부 pipe를 포함하지만 원본의 fallback `F_GETPIPE_SZ`는 대상 pipe만 센다. 이 두 값을 같은 예약량 지표로 직접 비교하면 안 된다.
+실행 시간, 작업량, 출력 무결성을 공통 지표로 삼는다. 우리 커널에서 읽을 수 있는 `total_slots`는 내부 pipe를 포함한 시스템 증분이다. 원본 `F_GETPIPE_SZ`는 대상 pipe의 용량을 반환한다. `reserved_src`가 다른 값은 표에서 따로 표시하고 그 사이의 절감률은 계산하지 않는다. 호스트의 debugfs는 실험 목적으로 해제할 필요가 없다.
 
-실제 프로그램의 공통 용량 비교가 필요하면 **일회용 게스트 안에서만** debugfs를 unmount하여 기존 pipebench가 양쪽 모두 `reserved_src=getpipe_sz` fallback을 사용하게 한다. sysctl은 `/proc/sys/fs`에 있어 별도로 유지된다. 기능·정책 진단은 debugfs를 mount한 별도 실행에서 먼저 수행한다. fallback 작동을 CSV에서 확인한다.
+동일 실행 계정에서 양쪽 모두 `reserved_src=getpipe_sz`인 경우에는 대상 pipe의 용량을 보조 지표로 비교할 수 있다. 부모가 read fd를 보유하는 기존 exec의 수명 한계도 함께 기록한다. 읽을 수 없는 카운터는 N/A로 표시한다. adaptive 설정에서 실험 대상 pipe를 `F_SETPIPE_SZ`로 설정하지 않는다. 필요한 경우 별도 진단 실행으로 실제 호출 여부를 확인한다.
 
-debugfs를 숨긴 실행에서는 기존 CSV의 grow/shrink 등 카운터가 0으로 출력될 수 있다. 이것을 실제 이벤트 0으로 해석하지 말고 report의 availability를 N/A로 기록한다. debugfs 재mount나 unmount가 실패하면 원인을 남기고 다른 관측 범위의 값을 섞지 않는다.
+## 8. 예비실험부터 보고까지
 
-기존 exec는 부모가 read fd를 보유한다. 따라서 이 용량은 **하네스가 보유한 대상 pipe의 용량**이며 애플리케이션이 스스로 닫은 뒤의 실제 수명·물리 메모리를 증명하지 못한다. 정식 64 slot 합격 판정이나 실제 RAM 절감 주장에 사용하지 않는다. 현재 범위에서는 실행 시간·작업량·무결성을 주 지표로 하고 용량은 관측 방식과 함께 보조로 보고한다. 원래 W1–W6의 카운터 측정은 기존 방식대로 별도 유지한다.
+1. 원본에서 세 실제 워크로드의 예비실험을 하고 출력 무결성을 확인한다. 재부팅 뒤 같은 데이터·명령·CPU 배치로 우리 커널의 예비실험을 수행한다. 두 커널의 결과를 확인할 때까지 한쪽의 측정만으로 최종 결론을 내리지 않는다.
+2. 큰 pipe의 이득과 불필요한 확장 여부를 보고 정식 셀을 확정한다. 여섯 설정의 예비 기록은 모두 보관한다. 셀이 확정되기 전에 수집한 결과를 정식 반복에 섞지 않는다.
+3. 정식 실제 워크로드는 선정 셀·설정·부팅마다 준비 2회+측정 5회다. 독립 부팅 2개를 확보하면 셀당 여섯 설정 × 2부팅 × 7회로 84회다. 부팅 전환 횟수가 제한되면 해당 횟수를 기록하고 한 부팅의 반복으로 재현성을 주장하지 않는다.
+4. 정식 재부팅도 노트북 주인이 직접 진행한다. 각 부팅 뒤 release와 boot ID를 확인하고 `resume.md`를 읽어 이어서 실행한다. 끝나면 처음 Ubuntu 커널로 복귀할 수 있게 안내한다.
+5. 결과 폴더에는 환경·커널·도구·데이터·실행 설정 manifest, 명령 목록, 원본 로그·CSV와 검증 결과를 둔다. 부팅별 중앙값, IQR, 최솟값·최댓값, 처리량·완료 시간 비율과 실패 원인을 보고한다.
 
-## 9. 예비부터 최종 보고까지
-
-1. 세 실제 워크로드 모두 작은 데이터로 기능 실행하고 검증한다. 프로그램 누락이면 패키지/데이터 준비로 해결하며 첫 번째 프로그램만 성공하고 종료하지 않는다.
-2. 각 확정 후보의 여섯 설정을 준비 1회+측정 3회 예비 실행한다. 데이터·압축 수준·thread·관측 범위는 같은 비교 안에서 고정한다.
-3. 큰 버퍼가 이득인 조건과 비민감 대조를 구분한다. 예비만으로 adaptive의 불리한 결과를 제거하지 않는다. 모든 종류의 예비 결과를 남기고, 기존 #31 기준에 따라 정식 셀과 시간 예산을 기록한다.
-4. 정식은 선정한 각 실제 워크로드 셀의 여섯 설정, 별도 부팅 2회, 준비 2회+측정 5회다. 1셀당 84회이며 세 종류 각 1셀은 252회다. 전부 비민감하면 세 종류의 예비 결과를 보고하고 정식 반복을 생략할 수 있다. 선정하지 않은 종류의 예비 결과를 누락하지 않는다.
-5. 반복은 실제 boot_id로 구분한다. 같은 부팅에서 횟수를 늘린 것을 독립 부팅으로 세지 않는다. 설정 순서를 교대하고 seed·round를 저장한다. 실패·timeout·검증 불일치도 보관한다.
-6. 오래 걸리는 실행은 별도 로그와 진행 파일을 남기고 상태를 추적한다. 진행 중 실행이 있으면 완료를 기다리고 결과를 수집한다. KVM 성능 실험을 여러 VM에서 동시에 돌리지 않는다.
-
-최종 결과 폴더에 environment/manifest, 실제 명령 기록, kernel/config/tool/data hash, 원본 로그·CSV, 검증 결과, 부팅별 중앙값·IQR·최솟값·최댓값, 완료 시간·처리량 비교표를 저장한다. 기존 원본 CSV를 덮어쓰지 않는다. 출력 파일 정리는 검증 뒤 전용 LAB 범위에서만 수행한다.
-
-최종 보고는 다음 표를 반드시 포함한다.
-
-| 항목 | 보고 내용 |
-|---|---|
-| 원본 기준선 | 친구의 실제 Ubuntu release와 kernel binary hash |
-| 우리 구현 | main SHA, kernel release, config hash |
-| 실행 범위 | W1–W6·W3-E 및 실제 세 종류의 각각 완료/실패/예비 종료 |
-| 비교 | U64/U1M/A64/A1M/G3S1/G4S1의 부팅별 값과 비율 |
-| 무결성 | 압축 복원·BAM·SQL 복원 검증 결과 |
-| 한계 | 커널 버전·config 차이, VM 환경, fd 보유, 용량 관측 범위 |
-| 미완료 | 실제 실패 명령·로그·이유·재개 명령 |
-
-지원되지 않는 하드웨어·권한·커널 부팅 문제가 있으면 정확한 원인과 재개에 필요한 명령을 보고한다. 실행하지 않은 항목, TCG 결과, 다른 커널에서 실행한 값을 완료된 성능 측정으로 작성하지 않는다. 이 지시서 자체가 세 워크로드의 실행 완료 증거는 아니다.
+최종 보고에는 W1–W6·W3-E와 실제 세 종류의 각 실행 상태, 정확한 원본/우리 release, 비교한 설정과 반복 수, 압축·BAM·SQL 복원 검증, 관측 범위, 미완료 명령과 재개 방법을 포함한다. 커널 설치나 부팅에서 막히면 이미 측정한 원본 결과와 가능한 준비를 보존하고, 우리 커널 결과를 미측정으로 기록한다.

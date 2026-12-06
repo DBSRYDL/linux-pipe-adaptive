@@ -1,6 +1,6 @@
 # 실제 프로그램 pipe 실험 공통 실행 기준
 
-**2026-12-07 Ubuntu 노트북 실행 지시:** [Claude Code용 원본 커널 비교 지시서](04-ubuntu-comparison-instructions.md)를 우선 적용한다. 친구의 현재 Ubuntu 커널을 원본으로 사용하고 추가 구현 없이 기존 도구로 실제 세 워크로드를 모두 평가하는 절차다. 이 실행 모드에서는 아래 설계안의 동일 소스 커널 기준선, pg_dump 보류, 새 실행기·관측 구현 선행 조건을 대체하며 관측·해석 범위를 별도로 제한한다.
+**2026-12-07 Ubuntu 노트북 실행 지시** — [Claude Code용 직접 부팅 비교 지시서](04-ubuntu-comparison-instructions.md)를 우선 적용한다. 친구 노트북에 설치된 Ubuntu에서 원본 커널과 우리 커널을 번갈아 부팅하고, 기존 벤치와 실제 워크로드 세 가지를 비교한다. 이 지시서는 아래의 기존 실험 설계와 실행 환경이 다르다.
 
 작성·수정일: 2026-12-06. [리뷰 #31](https://github.com/DBSRYDL/linux-pipe-adaptive/issues/31)을 반영했다. 문서 검토 기준은 `origin/main`의 `2bdbf48ff660`이며 실제 측정에는 확정한 커널 SHA 하나를 사용한다. 아래는 앞으로 수행할 계획이다.
 
