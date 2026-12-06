@@ -1,6 +1,6 @@
 # 2순위 minimap2와 samtools 실제 유전체 분석 실험 계획서
 
-실제 시퀀싱 read를 reference genome에 정렬하고 좌표순 BAM으로 저장하는 `minimap2 | samtools sort` 작업을 수행한다. 계산·버퍼링·임시 파일 처리가 결합된 실제 과학 데이터 처리에서 adaptive pipe의 완료 시간과 예약 용량을 검증한다. [공통 실행 기준](README.md)을 적용한다.
+실제 시퀀싱 read를 정렬해 좌표순 BAM을 만드는 `minimap2 | samtools sort`를 평가한다. 1순위 예비실험 뒤 장비·데이터 준비·일정이 확보되면 시작한다. alignment 계산이 지배하면 pipe 비민감 대조/확장 회피가 주 목적이고, 기준선 이득이 확인된 경우에만 처리량 유지를 평가한다. [공통 실행 기준](README.md)을 적용한다.
 
 ## 1. 실험 배경과 실제 사용 분야
 
@@ -49,12 +49,14 @@ fasterq-dump "$DATA_ROOT/sra/SRR065390/SRR065390.sra" \
 
 | 셀 | minimap2 | samtools sort | sampler | 의도 |
 |---|---|---|---|---|
-| B1 | `-t 2`, CPU 0–3 | `-@ 2 -m 512M`, CPU 4–6 | CPU 7 | alignment 쪽 thread가 적은 조건 |
-| B2 | `-t 4`, CPU 0–3 | `-@ 2 -m 512M`, CPU 4–6 | CPU 7 | alignment 쪽 처리 자원을 늘린 조건 |
+| B1 | `-t 2`, CPU 0–3 | `-@ 2 -m 512M`, CPU 4–6 | CPU 7 | alignment 병목/비민감 대조 후보 |
+| B2 | `-t 4`, CPU 0–3 | `-@ 2 -m 512M`, CPU 4–6 | CPU 7 | 생산 속도 변화에 따른 큰 pipe 이득 탐색 |
 
 CPU 집합과 sort 설정을 그대로 두고 minimap2 thread만 바꾼다. helper thread를 포함한 실제 thread 수는 버전별로 확인한다. 두 프로필을 "균형"과 "불균형"이라고 사전 단정하지 않는다. 예비 실행의 CPU·대기 관측으로 설명한다.
 
-정식 실행: `2셀 × 4설정 × 2부팅 × (준비2 + 측정10) = 192회`. 측정 160회, 준비 32회다. sort의 memory 상한을 바꾸는 실험은 기본 행렬에 섞지 않는다.
+먼저 두 후보의 fixed64k/fixed1m을 각각 준비 1회 + 측정 3회, 합계 16회 실행한다. 공통 기준에 따라 필요한 확인 측정과 선택 후보의 adaptive 예비실험을 수행한다. 두 기준선이 비슷하면 처리량 유지 사례 대신 확장 회피/비민감 대조로 분류한다. 모든 후보가 비민감하고 adaptive grow도 없으면 이 워크로드의 정식 반복을 생략한다.
+
+정식은 선정 최대 2셀 × 4설정 × 2부팅 × (준비2 + 측정5) = 최대 112회다. 측정 80회, 준비 32회이며 1셀은 56회다. tar에서 대조를 확보했고 유전체 분석이 새 정보를 주지 않으면 예비 결과만 보관한다. sort memory 변경과 추가 데이터는 별도 확장으로 남긴다.
 
 ## 5. 실행 명령과 출력
 
@@ -79,8 +81,8 @@ B1에서는 `-t 2`로 바꾼다. 고유 RUN_OUT과 충분한 디스크 공간을
 
 1. 원본 checksum, FASTQ record·pair 검증, reference hash와 인덱스 hash를 저장한다.
 2. 기능 실행에서 두 프로그램 종료 코드, SAM/BAM 처리 오류, sort 임시 파일 정리를 확인한다. strace와 별도 affinity 진단을 수행한다.
-3. 두 프로필의 네 설정을 준비 1회 + 측정 3회 예비 실행한다. 30–180초를 목표로 read 수를 사전 확정한다. 전체 원본으로도 짧으면 짧은 실행 그대로 보고한다.
-4. 공통 반복 규칙에 따라 두 부팅에서 정식 측정한다. 입력은 변경하지 않고 임시 파일·출력 경로만 실행마다 바꾼다.
+3. 두 프로필의 기준선 예비실험으로 R·IQR·CPU·점유를 확인한다. 공통 단계 C에 따라 확인 측정과 선정 후보의 adaptive 예비실험을 수행한다. 30–180초를 목표로 read 수를 확정하고, 전체 원본으로도 짧으면 짧은 결과를 남긴다.
+4. 진행/축소/중단 사유를 pilot-summary에 기록한다. 진입한 셀만 공통 기준의 두 부팅·준비 2회+측정 5회로 정식 측정한다. 입력은 변경하지 않고 임시 파일·출력 경로만 실행마다 바꾼다.
 5. 매 실행 측정 종료 뒤 `samtools quickcheck -v aligned.bam`을 수행한다. 각 설정·부팅 최소 한 실행은 `samtools view -c`, `samtools flagstat`, `samtools index`를 수행한다. quickcheck만으로 내부 전체가 동일하다고 판정하지 않는다.
 6. 고정 reference와 옵션에서 예상한 primary/secondary/supplementary record 수, mapped 수를 비교한다. BAM byte hash는 thread·헤더·동률 정렬 순서로 달라질 수 있으므로 유일한 정답 기준으로 쓰지 않는다. 수가 달라지면 해당 결과는 원인 확인 전 성능 결론에 넣지 않는다.
 7. 종료 뒤 sort가 읽지 않는 구간과 pipe 수명을 진단한다. 본실험의 debugfs 예약량과 별도 진단을 연결해 해석한다.
@@ -101,7 +103,8 @@ B1에서는 `-t 2`로 바꾼다. 고유 RUN_OUT과 충분한 디스크 공간을
 
 ## 8. 완료 산출물
 
-- B1·B2의 네 설정·두 부팅 CSV와 슬롯 시계열.
+- B1·B2의 예비 기준선, 목적 분류와 선정/중단 사유.
+- 선정한 최대 2셀의 네 설정·두 부팅 CSV와 슬롯 시계열. 생략한 경우 예비 결과와 사유를 보관한다.
 - accession·reference·read 수·원본과 subset hash·인덱스 manifest.
 - BAM quickcheck, record 수, flagstat, index 검증 기록.
 - 전체 시간·read pairs/s·평균 예약량·slot×초 표와 sort 임시 파일량.
