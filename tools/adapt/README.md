@@ -48,12 +48,24 @@ uses the 1 ms refined-jiffies clocksource. On a high-resolution clocksource
 
 Both guest exit status and host log validation must succeed. Every named off/on
 result must appear exactly once, constraint results must be complete/contiguous,
-both final verdicts must be present, and kernel/duplicate-sysctl warnings fail.
+suite and overall final verdicts must be present, and kernel/sysctl warnings fail.
 Timeouts fail. Test the parser's rejection cases with:
 
 ```sh
 python3 -m unittest discover -s tools/adapt/tests -p "test_*.py"
 ```
+
+The guest lowers console verbosity to warnings and errors while tests run so
+informational printk messages cannot split verdict lines. Before the final
+verdict it prints the full kernel ring between `ADAPT_KERNEL_LOG_BEGIN/END`.
+The validator scans this dump too: lowering console verbosity does not hide
+kernel warnings, lockdep reports or KASAN failures from the gate.
+
+The static `pipe_console_drain` helper calls `tcdrain()` on the guest console
+after the final verdict, waiting for queued serial output before reboot. A drain
+failure is reported and leaves the guest running so the host timeout fails the
+gate. Shutdown no longer relies on a fixed sleep. Host-side Linux tty tests
+exercise both a working tty and a rejected non-tty output.
 
 ## Configuration and logs
 
@@ -81,6 +93,8 @@ QEMU uses 1 GiB RAM and four single-core sockets. Explicit sockets are needed
 for the ACPI-disabled guest to discover all CPUs through its MP table; the log
 validator rejects a guest that did not bring up four CPUs. KVM is used only when /dev/kvm is usable. Logs
 are under tools/adapt/logs/ and ADAPT_BUILD/qemu.log. Build/log outputs are ignored.
+QEMU's stdin is `/dev/null`; it does not change the invoking terminal's settings
+or stop on SIGTTOU when GNU timeout starts a separate process group.
 
 ```sh
 bash tools/adapt/run_qemu_test.sh --perf --selftest

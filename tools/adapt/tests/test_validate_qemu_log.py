@@ -54,6 +54,22 @@ class ValidatorTest(unittest.TestCase):
             with self.subTest(warning=warning), self.assertRaises(ValueError):
                 validator.validate(complete_log() + warning, True)
 
+    def test_kernel_ring_dump_still_rejects_warnings(self):
+        # Info printk can be silenced on the console, but never in validation.
+        for warning in ['WARNING: suspicious state', 'KASAN: bad access',
+                        'INFO: possible circular locking dependency']:
+            text = (complete_log() + 'ADAPT_KERNEL_LOG_BEGIN\n' + warning +
+                    '\nADAPT_KERNEL_LOG_END\n')
+            with self.subTest(warning=warning), self.assertRaises(ValueError):
+                validator.validate(text, True)
+
+    def test_kernel_info_dump_is_allowed(self):
+        text = (complete_log() + 'ADAPT_KERNEL_LOG_BEGIN\n'
+                '[0.0] smp: Brought up 1 node, 4 CPUs\n'
+                'busybox (66) used greatest stack depth: 42 bytes left\n'
+                'ADAPT_KERNEL_LOG_END\n')
+        self.assertEqual(validator.validate(text, True), 114)
+
     def test_false_success(self):
         for text in [complete_log().replace('ADAPT_TEST_RESULT: PASS\n', ''),
                      complete_log() + 'not ok 95 - failure\n',

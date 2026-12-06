@@ -124,3 +124,29 @@ Latest full verification: [2026-11-24 results](../results/2026-11-24/README.md).
 |---|---|---|
 | TCG 콘솔 flake: init의 `reboot -f`가 직렬 출력이 다 나가기 전에 재부팅해 로그가 잘림(`reboot` 앞 `sleep 2`로 4/4 PASS였음). 커널 info 메시지(`busybox (66) used greatest stack depth: …`)가 verdict 줄 중간에 끼어듦 | TCG production gate를 반복 실행해도 잘림·끼어듦으로 인한 FAIL이 없음 | [PR #13](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/13) 본문 "runner 참고" |
 | SIGTTOU: `timeout … -serial stdio`에 `< /dev/null`이 없어, 터미널에서 직접 실행하면 QEMU가 멈춘 채 `ADAPT_TIMEOUT`까지 서 있음 ([5]가 `run_bench.sh`에서 같은 문제를 고침) | 터미널에서 직접 실행해도 끝까지 돈다 | [PR #21 댓글](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/21#issuecomment-7306688006) |
+
+### 12/02 수정 및 검증
+
+위 두 항목은 [PR #28](https://github.com/DBSRYDL/linux-pipe-adaptive/pull/28)에서 수정했다.
+
+- QEMU stdin을 `/dev/null`로 고정해 timeout의 별도 process group에서 터미널 제어를
+  시도하지 않게 했다.
+- guest는 테스트 동안 console loglevel을 5로 두어 info/debug 메시지 끼어듦을 막는다.
+  WARNING/error는 console에 유지하고, 마지막에 전체 kernel ring을 다시 출력해
+  host validator가 숨겨진 info 수준의 오류도 검사한다.
+- 고정 sleep 대신 static `pipe_console_drain`의 `tcdrain()`으로 최종 verdict까지
+  전송한 뒤 재부팅한다. drain 실패 시에는 재부팅하지 않아 host timeout으로 실패한다.
+
+검증 환경: x86-64 WSL2, GCC 9.5, QEMU 8.2 TCG, 1 GiB/4 vCPU.
+config-test의 KASAN/lockdep 및 기본 300초 guest timeout을 사용했다.
+
+| 검사 | 결과 |
+|---|---|
+| production gate (일반 2회, controlling PTY 1회, info 200개 주입 1회) | 4/4 PASS. 각 공용 10 + 제약 32 및 정책/resize suite PASS |
+| selftest gate | 공용 10 + 제약 126 및 정책/resize suite PASS |
+| stdin 리다이렉션 없는 PTY 대조군 | QEMU stopped 상태 재현. 수정 버전은 정지 없이 exit 0, 터미널 속성 유지 |
+| info 주입 | 200개 모두 최종 kernel ring dump에만 나타나며 정상 gate PASS |
+| 숨긴 오류 주입 (`<6>INFO: possible ...`) | kernel ring dump에서 검출, host gate exit 1 |
+| host 회귀 검사 | 28 tests PASS (tty drain 성공/실패 및 log validator 포함) |
+
+이 결과는 기능·종료 안정성 검증이며 KVM 성능 측정은 아니다.
