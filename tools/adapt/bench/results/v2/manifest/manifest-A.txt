@@ -1,0 +1,54 @@
+busybox /usr/bin/busybox df12634c17fcdca839ae5dc47d7627b7558511f7645de7c99ccf097a0f28ed5b
+pipebench /home/leeyungyo/lpa-lab/real/pipebench 20f2d7f7653182ec9385fac8cdd6f436af770a6a88bbd0575d626b984aaec7dc
+  lib /usr/local/lib/x86_64-linux-gnu/libinput-config.so d26cc9b5d3b479972f0a66ecf767ecd31485601bfd473aa797939182c1811958
+  lib /usr/lib/x86_64-linux-gnu/libacl.so.1 534d062c6b873081a5f5623627bdeb7d8339087c434be758493ad87c87e257ab
+  lib /usr/lib/x86_64-linux-gnu/libselinux.so.1 7538ee77765a27966563c0d22437a3080dcdb346ff76cc16d71a3ce3379a716a
+  lib /usr/lib/x86_64-linux-gnu/libc.so.6 9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6
+  lib /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0 1896c0dee31c0b04cf749092fafc383178817b02a2304e9128246108920d5156
+  lib /lib64/ld-linux-x86-64.so.2 c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40
+tar /usr/bin/tar 708692f9457a16a95a51fd881551b55b4ce72200d16b8c6d2bacbea857cfd9cc pkg=tar
+  version tar (GNU tar) 1.35
+  lib /usr/local/lib/x86_64-linux-gnu/libinput-config.so d26cc9b5d3b479972f0a66ecf767ecd31485601bfd473aa797939182c1811958
+  lib /usr/lib/x86_64-linux-gnu/libm.so.6 37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54
+  lib /usr/lib/x86_64-linux-gnu/libz.so.1 27fa6c6cb94fb5b099ead61758a300dbc392d1dbf307fff6c16a9b8e57fdc9de
+  lib /usr/lib/x86_64-linux-gnu/libc.so.6 9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6
+  lib /lib64/ld-linux-x86-64.so.2 c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40
+pigz /usr/bin/pigz 97c25ee9337ef40162a7882046eeb0f147b6d95fbb0ae7cd5357928e08dd1346 pkg=pigz
+  version pigz 2.8
+  lib /usr/local/lib/x86_64-linux-gnu/libinput-config.so d26cc9b5d3b479972f0a66ecf767ecd31485601bfd473aa797939182c1811958
+  lib /usr/lib/x86_64-linux-gnu/libxxhash.so.0 eae56344ba81fd5d25c6976028b33a53d3303848c382b04f3d5746549fb25228
+  lib /usr/lib/x86_64-linux-gnu/liblz4.so.1 45729d07db6c43e524c2e69d0c4aef81148a66e272c4f4e0e64b787e17fe1731
+  lib /usr/lib/x86_64-linux-gnu/libc.so.6 9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6
+  lib /lib64/ld-linux-x86-64.so.2 c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40
+lz4 /usr/bin/lz4 4be960d6f6b0d7ef69e01a9e1a056591c17b8687e9851db128018b2ac5f01da0 pkg=lz4
+  version *** lz4 v1.10.0 64-bit multithread, by Yann Collet ***
+  lib /usr/local/lib/x86_64-linux-gnu/libinput-config.so d26cc9b5d3b479972f0a66ecf767ecd31485601bfd473aa797939182c1811958
+  lib /usr/lib/x86_64-linux-gnu/libsystemd.so.0 9405c27411b652140806ab7576f7d76610f67bde662ba730efc7aa7171785011
+  lib /usr/lib/x86_64-linux-gnu/libselinux.so.1 7538ee77765a27966563c0d22437a3080dcdb346ff76cc16d71a3ce3379a716a
+  lib /usr/lib/x86_64-linux-gnu/libgcc_s.so.1 9d339ecb409578d6a5d587e6c537a8f9589b8a13fefba30d167433a4b5758bee
+  lib /usr/lib/x86_64-linux-gnu/libm.so.6 37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54
+  lib /usr/lib/x86_64-linux-gnu/libc.so.6 9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6
+  lib /lib64/ld-linux-x86-64.so.2 c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40
+  lib /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0 1896c0dee31c0b04cf749092fafc383178817b02a2304e9128246108920d5156
+split /usr/bin/split f84e76ea4da1e0c4e92254bd0d7dccdabe2c8b3098e734f27997dae3ee5d8e02 pkg=rust-coreutils
+  version split (uutils coreutils) 0.10.0
+  lib /usr/local/lib/x86_64-linux-gnu/libinput-config.so d26cc9b5d3b479972f0a66ecf767ecd31485601bfd473aa797939182c1811958
+  lib /usr/lib/x86_64-linux-gnu/libc.so.6 9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6
+  lib /lib64/ld-linux-x86-64.so.2 c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40
+taskset /usr/bin/taskset 3915c71217ae02687813b753e5cef1a800de6d6a9b345c4140693ceeaeac80e4 pkg=util-linux
+  version util-linux 2.41.3에서 taskset
+  lib /lib/x86_64-linux-gnu/libgcc_s.so.1 9d339ecb409578d6a5d587e6c537a8f9589b8a13fefba30d167433a4b5758bee (dlopen)
+  lib /usr/local/lib/x86_64-linux-gnu/libinput-config.so d26cc9b5d3b479972f0a66ecf767ecd31485601bfd473aa797939182c1811958
+  lib /usr/lib/x86_64-linux-gnu/libc.so.6 9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6
+  lib /lib64/ld-linux-x86-64.so.2 c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40
+xtar /home/leeyungyo/lpa-final-v2/tools/tar-1.35/src/tar 395bc6e4f1c12a1ee516a4ebd2a165bee8ae9d3ccaf9598be3e43962c4277522 pkg=
+  version tar (GNU tar) 1.35
+extract_tar: GNU tar 1.35 built from 4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16 tar-1.35.tar.xz (ftp.gnu.org), configure --disable-nls --without-selinux --without-posix-acls --without-xattrs CFLAGS=-O2 -std=gnu17, gcc (Ubuntu 11.5.0-11ubuntu2) 11.5.0
+initramfs A-full.cpio.gz 75d1abee7653148d9120db7ec2022cf843e794f0ea3296ad46cd16d10b139333
+kernels:
+  92bf6a7d493a416dbb527b48152695652e9f9dcc75163bdb6dfbbe73a030874e  bzImage-orig-6a0d8f94f
+  99461b1481c5eb80bc90966ae73269bbe217f7bf732f728954a7ec4cec078e3b  bzImage-ours-2bdbf48ff
+  5f1f80fd4be5d78ce6d82912c5f8330dd8a5c1526d1fe6ac2ac4e1188d1e8adf  config-orig-6a0d8f94f
+  5f1f80fd4be5d78ce6d82912c5f8330dd8a5c1526d1fe6ac2ac4e1188d1e8adf  config-ours-2bdbf48ff
+main_sha=ff40c98bd00cf14b3622340873f9ded538c0d25b ours_kernel_code=2bdbf48ff orig=6a0d8f94f
+analyze.py 8ce45205d3f8f5fddc108062eb08efe4421fcbaf9e0084e7e3f06ceb938ceadd

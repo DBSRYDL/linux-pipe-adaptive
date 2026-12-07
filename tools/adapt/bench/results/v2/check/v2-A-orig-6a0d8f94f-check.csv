@@ -1,0 +1,59 @@
+# accel=kvm
+# archive_bytes=13373346
+# archive_stream_bytes=35962880
+# archive_stream_sha256=52145c69c97c191f1df00fc9d7c379fbd9a65e46d53d415d77f499c00bdf8541
+# boot_id=a6758f72-6b46-4189-abe8-e3e77999771f
+# cells=A1-L1P2 A1-L6P1 A2 A3 A4
+# clocksource=kvm-clock
+# configs=U64 U1M
+# data_files=6810
+# date_utc=20261207T083653Z
+# default.pipe-max-size=1048576
+# default.pipe-user-pages-hard=0
+# default.pipe-user-pages-soft=16384
+# extract_tar=GNU tar 1.35 built from 4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16 tar-1.35.tar.xz (ftp.gnu.org), configure --disable-nls --without-selinux --without-posix-acls --without-xattrs CFLAGS=-O2 -std=gnu17, gcc (Ubuntu 11.5.0-11ubuntu2) 11.5.0
+# group=A
+# guest=4G smp 4,sockets=4,cores=1,threads=1
+# guest_cpu_use=producer 0 (C2: 0-1), consumer 1 (L1P2: 1-2, C2: 2), pipebench 3
+# guest_cpus=4
+# guest_kernel=5.4.214+
+# guest_mem_kb=4044696
+# host_cpu=12th Gen Intel(R) Core(TM) i5-1240P
+# host_cpus=0,2,4,6
+# host_governor=performance
+# host_turbo=off
+# hypervisor=KVM
+# initramfs=A-small 7e8d8bfc0a4cac87ea18e387b64b85c4899282e1ca515e9a55ee25916253ea3a
+# kernel_commit=6a0d8f94f
+# kernel_kind=orig
+# kernel_sha256=92bf6a7d493a416dbb527b48152695652e9f9dcc75163bdb6dfbbe73a030874e
+# kernel_source_commit=6a0d8f94f
+# mem_available_end_kb=3906616
+# prep_runs=1
+# qemu=QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+# reps=1
+# schedule_lines=20
+# seed=7
+# tag=check
+# tar_defaults=--format=gnu -f- -b20 --quoting-style=escape --rmt-command=/usr/sbin/rmt --rsh-command=/usr/bin/rsh
+# tar_stream_bytes=35962880
+# tar_stream_sha256=152fc92ff560f69887098e92d9f1f1c2fdb003796b5d96b2ddc80c12e0fca65b
+# tmp_df=tmpfs 2022348 0 2022348 0% /tmp
+# tools_commit=ff40c98bd
+# vcpu_pinning=qemu process taskset only, no 1:1 vcpu pinning
+# version.lz4=*** lz4 v1.10.0 64-bit multithread, by Yann Collet ***
+# version.pigz=pigz 2.8
+# version.split=split (uutils coreutils) 0.10.0
+# version.tar=tar (GNU tar) 1.35
+# workloads=v2-A
+config,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,ebusy,denied,decide,resize_ns,elapsed_ms,bytes,reserved_end_slots,reserved_src,write_ms,busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,idle_changes,idle_full_waits,timeline
+U64,A3,A3,none,1,339.31,0.00,0.00,16.0,16,0,0,0,0,0,0,101.1,35962880,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,357.71,0.00,0.00,256.0,256,0,0,0,0,0,0,95.9,35962880,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,104.23,0.00,0.00,256.0,256,0,0,0,0,0,0,329.1,35962880,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,A1,A1-L1P2,none,1,102.60,0.00,0.00,16.0,16,0,0,0,0,0,0,334.3,35962880,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,A1,A1-L6P1,none,1,17.41,0.00,0.00,16.0,16,0,0,0,0,0,0,1969.5,35962880,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L6P1,none,1,18.09,0.00,0.00,256.0,256,0,0,0,0,0,0,1895.8,35962880,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,349.51,0.00,0.00,256.0,256,0,0,0,0,0,0,98.1,35962880,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,A4,A4,none,1,361.88,0.00,0.00,16.0,16,0,0,0,0,0,0,94.8,35962880,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,A2,A2,none,1,150.95,0.00,0.00,16.0,16,0,0,0,0,0,0,227.2,35962880,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,156.14,0.00,0.00,256.0,256,0,0,0,0,0,0,219.7,35962880,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,

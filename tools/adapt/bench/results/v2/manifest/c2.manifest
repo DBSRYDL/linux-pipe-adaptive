@@ -1,0 +1,6 @@
+reference=NCBI GCF_000002985.6 WBcel235, reads=ENA SRR065390 first 250000 pairs (원본 묶음의 MD5 는 확인하지 않음: 앞부분만 받음)
+d62fb938c408acd0df3126aa38fd126d4a411f070e1a41ffa4f4a1056984cdd4  ref.fa.gz
+c5ffd7b1c708e5401b2c38141732d2ecf9f10eaea37368ba81f5073413d17628  ref.mmi
+7f5a18880b91127bc109b234bea8621490ad1771df6f3d9e1639d5cabd6add0b  reads_1.fq
+f151f6916594224c15dc4c94143ddc1ecf4176a400742c86f3e6d6a6dd04c60f  reads_2.fq
+sam_multiset_sha256=c69dbbc5ca4d01b4cc2ce0cf5d5c9cf78c010ae6472f78be26457a914f9aff56 records=502947 (minimap2 | samtools sort -> samtools view, LC_ALL=C sort)

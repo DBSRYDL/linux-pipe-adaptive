@@ -1,0 +1,7 @@
+group,tag,cell,config,kernel_kind,boot_id,n,elapsed_ms_median,elapsed_ms_iqr,elapsed_ms_min,elapsed_ms_max,throughput_MBps_median,time_vs_U64_pct,throughput_gain_vs_U64_pct,reserved_avg_slots,reserved_peak_slots,reserved_src,grow,shrink,denied,decide,full_wait_ms,empty_wait_ms,verify_ok,out_bytes
+A,p1,A2,U64,orig,18ab2733-18a9-46f4-97a8-7c420a32ae2e,3,4753.4,14.6,4736.7,4765.8,188.76,100.00,0.00,16.0,16,getpipe_sz,0,0,0,0,,,3/3,282411611
+A,p1,A2,U1M,orig,18ab2733-18a9-46f4-97a8-7c420a32ae2e,3,4578.2,30.3,4561.7,4622.4,195.98,96.31,3.82,256.0,256,getpipe_sz,0,0,0,0,,,3/3,282411611
+A,p1,A3,U64,orig,18ab2733-18a9-46f4-97a8-7c420a32ae2e,3,1887.0,18.1,1883.3,1919.5,475.48,100.00,0.00,16.0,16,getpipe_sz,0,0,0,0,,,3/3,1044197376
+A,p1,A3,U1M,orig,18ab2733-18a9-46f4-97a8-7c420a32ae2e,3,1796.4,18.0,1787.2,1823.2,499.46,95.20,5.04,256.0,256,getpipe_sz,0,0,0,0,,,3/3,1044197376
+A,p1,A4,U64,orig,18ab2733-18a9-46f4-97a8-7c420a32ae2e,3,1223.3,27.0,1190.7,1244.7,733.43,100.00,0.00,16.0,16,getpipe_sz,0,0,0,0,,,3/3,940820480
+A,p1,A4,U1M,orig,18ab2733-18a9-46f4-97a8-7c420a32ae2e,3,1156.4,2.5,1154.9,1160.0,775.91,94.53,5.79,256.0,256,getpipe_sz,0,0,0,0,,,3/3,940820480
