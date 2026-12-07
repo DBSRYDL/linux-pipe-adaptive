@@ -29,4 +29,6 @@
 <text x="503.2" y="97.7">LEG2</text>
 <circle cx="215.9" cy="113.3" r="6" fill="#59a14f"/>
 <text x="224.9" y="105.3">NEW</text>
+<circle cx="489.2" cy="109.1" r="6" fill="#76b7b2"/>
+<text x="498.2" y="101.1">NEWnoidle</text>
 </svg>

@@ -15,26 +15,31 @@
 <text x="74" y="54.0" text-anchor="end">120</text>
 <line x1="80" x2="880" y1="350.0" y2="350.0" stroke="#333"/>
 <text transform="translate(18,200.0) rotate(-90)" text-anchor="middle">% of U64</text>
-<rect x="100.0" y="100.0" width="39.0" height="250.0" fill="#4e79a7"><title>64 B stream U64: 100</title></rect>
-<rect x="140.0" y="100.0" width="39.0" height="250.0" fill="#f28e2b"><title>512 B stream U64: 100</title></rect>
-<rect x="180.0" y="100.0" width="39.0" height="250.0" fill="#e15759"><title>64 B ping-pong U64: 100</title></rect>
-<rect x="220.0" y="100.0" width="39.0" height="250.0" fill="#59a14f"><title>512 B ping-pong U64: 100</title></rect>
-<text transform="translate(180.0,364) rotate(30)" font-size="11">U64</text>
-<rect x="300.0" y="172.0" width="39.0" height="178.0" fill="#4e79a7"><title>64 B stream LEG16: 71.2</title></rect>
-<rect x="340.0" y="135.1" width="39.0" height="214.9" fill="#f28e2b"><title>512 B stream LEG16: 86</title></rect>
-<rect x="380.0" y="105.2" width="39.0" height="244.8" fill="#e15759"><title>64 B ping-pong LEG16: 97.9</title></rect>
-<rect x="420.0" y="102.2" width="39.0" height="247.8" fill="#59a14f"><title>512 B ping-pong LEG16: 99.1</title></rect>
-<text transform="translate(380.0,364) rotate(30)" font-size="11">LEG16</text>
-<rect x="500.0" y="170.2" width="39.0" height="179.8" fill="#4e79a7"><title>64 B stream LEG2: 71.9</title></rect>
-<rect x="540.0" y="127.5" width="39.0" height="222.5" fill="#f28e2b"><title>512 B stream LEG2: 89</title></rect>
-<rect x="580.0" y="105.7" width="39.0" height="244.3" fill="#e15759"><title>64 B ping-pong LEG2: 97.7</title></rect>
-<rect x="620.0" y="102.8" width="39.0" height="247.2" fill="#59a14f"><title>512 B ping-pong LEG2: 98.9</title></rect>
-<text transform="translate(580.0,364) rotate(30)" font-size="11">LEG2</text>
-<rect x="700.0" y="169.4" width="39.0" height="180.6" fill="#4e79a7"><title>64 B stream NEW: 72.2</title></rect>
-<rect x="740.0" y="137.9" width="39.0" height="212.1" fill="#f28e2b"><title>512 B stream NEW: 84.9</title></rect>
-<rect x="780.0" y="107.9" width="39.0" height="242.1" fill="#e15759"><title>64 B ping-pong NEW: 96.8</title></rect>
-<rect x="820.0" y="105.3" width="39.0" height="244.7" fill="#59a14f"><title>512 B ping-pong NEW: 97.9</title></rect>
-<text transform="translate(780.0,364) rotate(30)" font-size="11">NEW</text>
+<rect x="96.0" y="100.0" width="31.0" height="250.0" fill="#4e79a7"><title>64 B stream U64: 100</title></rect>
+<rect x="128.0" y="100.0" width="31.0" height="250.0" fill="#f28e2b"><title>512 B stream U64: 100</title></rect>
+<rect x="160.0" y="100.0" width="31.0" height="250.0" fill="#e15759"><title>64 B ping-pong U64: 100</title></rect>
+<rect x="192.0" y="100.0" width="31.0" height="250.0" fill="#59a14f"><title>512 B ping-pong U64: 100</title></rect>
+<text transform="translate(160.0,364) rotate(30)" font-size="11">U64</text>
+<rect x="256.0" y="172.0" width="31.0" height="178.0" fill="#4e79a7"><title>64 B stream LEG16: 71.2</title></rect>
+<rect x="288.0" y="135.1" width="31.0" height="214.9" fill="#f28e2b"><title>512 B stream LEG16: 86</title></rect>
+<rect x="320.0" y="105.2" width="31.0" height="244.8" fill="#e15759"><title>64 B ping-pong LEG16: 97.9</title></rect>
+<rect x="352.0" y="102.2" width="31.0" height="247.8" fill="#59a14f"><title>512 B ping-pong LEG16: 99.1</title></rect>
+<text transform="translate(320.0,364) rotate(30)" font-size="11">LEG16</text>
+<rect x="416.0" y="170.2" width="31.0" height="179.8" fill="#4e79a7"><title>64 B stream LEG2: 71.9</title></rect>
+<rect x="448.0" y="127.5" width="31.0" height="222.5" fill="#f28e2b"><title>512 B stream LEG2: 89</title></rect>
+<rect x="480.0" y="105.7" width="31.0" height="244.3" fill="#e15759"><title>64 B ping-pong LEG2: 97.7</title></rect>
+<rect x="512.0" y="102.8" width="31.0" height="247.2" fill="#59a14f"><title>512 B ping-pong LEG2: 98.9</title></rect>
+<text transform="translate(480.0,364) rotate(30)" font-size="11">LEG2</text>
+<rect x="576.0" y="169.4" width="31.0" height="180.6" fill="#4e79a7"><title>64 B stream NEW: 72.2</title></rect>
+<rect x="608.0" y="137.9" width="31.0" height="212.1" fill="#f28e2b"><title>512 B stream NEW: 84.9</title></rect>
+<rect x="640.0" y="107.9" width="31.0" height="242.1" fill="#e15759"><title>64 B ping-pong NEW: 96.8</title></rect>
+<rect x="672.0" y="105.3" width="31.0" height="244.7" fill="#59a14f"><title>512 B ping-pong NEW: 97.9</title></rect>
+<text transform="translate(640.0,364) rotate(30)" font-size="11">NEW</text>
+<rect x="736.0" y="169.0" width="31.0" height="181.0" fill="#4e79a7"><title>64 B stream NEWnoidle: 72.4</title></rect>
+<rect x="768.0" y="136.6" width="31.0" height="213.4" fill="#f28e2b"><title>512 B stream NEWnoidle: 85.4</title></rect>
+<rect x="800.0" y="102.9" width="31.0" height="247.1" fill="#e15759"><title>64 B ping-pong NEWnoidle: 98.8</title></rect>
+<rect x="832.0" y="97.2" width="31.0" height="252.8" fill="#59a14f"><title>512 B ping-pong NEWnoidle: 101</title></rect>
+<text transform="translate(800.0,364) rotate(30)" font-size="11">NEWnoidle</text>
 <rect x="80" y="438" width="12" height="12" fill="#4e79a7"/>
 <text x="96" y="448">64 B stream</text>
 <rect x="196.5" y="438" width="12" height="12" fill="#f28e2b"/>

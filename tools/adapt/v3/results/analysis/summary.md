@@ -11,6 +11,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 | syn-LEG16 | OK |
 | syn-LEG2 | OK |
 | syn-NEW | OK |
+| syn-NEWnoidle | OK |
 | syn-U64 | OK |
 
 ## Cells
@@ -32,9 +33,10 @@ Budget: `pipe-user-pages-soft` = slots of all test pipes at start + 64 slots hea
 | LEG16 | 6248.4 ± 35.3 (n=5) | 6277.5 ± 29.9 (n=5) | 96.0 ± 0.0 (n=5) | n/a | 8000.0 ± 0.0 (n=5) | 8000.0 ± 0.0 (n=5) | 1.8 ± 0.2 (n=5) |
 | LEG2 | 6726.2 ± 53.3 (n=5) | 6868.4 ± 68.1 (n=5) | 486.4 ± 57.2 (n=5) | 10703.5 ± 2692.1 (n=4) | 8000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 1.7 ± 0.1 (n=5) |
 | NEW | 6552.1 ± 176.3 (n=5) | 6663.7 ± 243.7 (n=5) | 441.6 ± 102.2 (n=5) | 6736.7 ± 1746.5 (n=3) | 1000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 2.4 ± 0.5 (n=5) |
+| NEWnoidle | 6649.5 ± 43.8 (n=5) | 6769.8 ± 46.5 (n=5) | 358.4 ± 35.1 (n=5) | n/a | 8000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 1.8 ± 0.1 (n=5) |
 | NEW-nobudget | 6430.2 ± 148.1 (n=2) | 6572.0 ± 73.3 (n=2) | 512.0 ± 0.0 (n=2) | 5100.0 ± 3677.0 (n=2) | 1000.0 ± 0.0 (n=2) | 2000.0 ± 0.0 (n=2) | 4.3 ± 1.1 (n=2) |
 
-Busy-pipe throughput vs U64 (whole 15 s run): U64 +0.0%, LEG16 +43.2%, LEG2 +54.1%, NEW +50.1%
+Busy-pipe throughput vs U64 (whole 15 s run): U64 +0.0%, LEG16 +43.2%, LEG2 +54.1%, NEW +50.1%, NEWnoidle +52.4%
 
 ![Graph 7: W9 busy throughput, same budget](charts/g7_w9_busy_throughput.svg)
 
@@ -67,6 +69,7 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 | LEG16-W9b | 5741.9 ± 26.3 (n=3) | 5741.0 ± 28.2 (n=3) | 1856.0 ± 0.0 (n=3) | n/a | 7200.0 ± 0.0 (n=3) | 7200.0 ± 0.0 (n=3) | 4.4 ± 0.0 (n=3) |
 | LEG2-W9b | 6021.1 ± 99.2 (n=3) | 5969.9 ± 112.5 (n=3) | 7248.0 ± 0.0 (n=3) | n/a | 7200.0 ± 0.0 (n=3) | 1800.0 ± 0.0 (n=3) | 3.3 ± 1.3 (n=3) |
 | NEW-W9b | 6325.4 ± 31.7 (n=3) | 6305.6 ± 60.5 (n=3) | 13541.3 ± 9.2 (n=3) | n/a | 900.0 ± 0.0 (n=3) | 900.0 ± 0.0 (n=3) | 3.4 ± 1.4 (n=3) |
+| NEWnoidle-W9b | 6040.5 ± 23.9 (n=3) | 5998.7 ± 30.7 (n=3) | 7248.0 ± 0.0 (n=3) | n/a | 7200.0 ± 0.0 (n=3) | 1800.0 ± 0.0 (n=3) | 1.8 ± 0.1 (n=3) |
 
 ![Graph 8: reserved capacity vs throughput](charts/g8_tradeoff.svg)
 
@@ -78,6 +81,7 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 | LEG16 | 16.0 ± 0.0 (n=3) | n/a | n/a | n/a | 73.6 ± 46.8 (n=3) | 303.8 ± 187.4 (n=3) | 19.9 ± 0.1 (n=3) |
 | LEG2 | 4.0 ± 0.0 (n=3) | 1100.0 ± 0.0 (n=3) | 2100.0 ± 0.0 (n=3) | n/a | 132.2 ± 24.7 (n=3) | 242.7 ± 22.4 (n=3) | 19.9 ± 0.0 (n=3) |
 | NEW | 4.0 ± 0.0 (n=3) | 1100.0 ± 0.0 (n=3) | 2100.0 ± 0.0 (n=3) | n/a | 93.7 ± 52.8 (n=3) | 219.6 ± 29.3 (n=3) | 19.9 ± 0.0 (n=3) |
+| NEWnoidle | 4.0 ± 0.0 (n=3) | 1100.0 ± 0.0 (n=3) | 2100.0 ± 0.0 (n=3) | n/a | 70.7 ± 32.0 (n=3) | 198.9 ± 4.3 (n=3) | 19.9 ± 0.0 (n=3) |
 
 ![Graph 3c: W7 capacity over time](charts/g3_w7_slots.svg)
 
@@ -85,13 +89,13 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 
 | case | U64 | LEG16 | LEG2 | NEW | NEWnoidle | NEW16 |
 |---|---|---|---|---|---|---|
-| unused | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @1100ms; 16→2 @1200ms | n/a | n/a |
-| stop64 | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @1100ms; 16→2 @1200ms | n/a | n/a |
-| stopgrown | 16→16 @-1ms; 16→16 @-1ms | 32→32 @-1ms; 32→32 @-1ms | 32→32 @-1ms; 32→32 @-1ms | 32→2 @1100ms; 32→2 @1100ms | n/a | n/a |
-| lowfreq | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @2000ms; 16→2 @2000ms | 16→2 @1300ms; 16→2 @1100ms | n/a | n/a |
-| blkreader | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @1200ms; 16→2 @1300ms | n/a | n/a |
-| blkwriter | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | n/a | n/a |
-| data | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | 16→4 @1100ms data_ok=1; 16→4 @1200ms data_ok=1 | n/a | n/a |
+| unused | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @1100ms; 16→2 @1200ms | 16→16 @-1ms; 16→16 @-1ms | n/a |
+| stop64 | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @1100ms; 16→2 @1200ms | 16→16 @-1ms; 16→16 @-1ms | n/a |
+| stopgrown | 16→16 @-1ms; 16→16 @-1ms | 32→32 @-1ms; 32→32 @-1ms | 32→32 @-1ms; 32→32 @-1ms | 32→2 @1100ms; 32→2 @1100ms | 32→32 @-1ms; 32→32 @-1ms | n/a |
+| lowfreq | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @2000ms; 16→2 @2000ms | 16→2 @1300ms; 16→2 @1100ms | 16→2 @2000ms; 16→2 @2000ms | n/a |
+| blkreader | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→2 @1200ms; 16→2 @1300ms | 16→16 @-1ms; 16→16 @-1ms | n/a |
+| blkwriter | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | 16→16 @-1ms; 16→16 @-1ms | n/a |
+| data | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | 16→4 @1100ms data_ok=1; 16→4 @1200ms data_ok=1 | 16→16 @-1ms data_ok=1; 16→16 @-1ms data_ok=1 | n/a |
 
 (slots at start → slots at end of 9 s, @ = first change seen by a 100 ms sampler, -1 = never)
 
@@ -103,6 +107,7 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 | LEG16 | 16.0 ± 0.0 (n=5) | 20.0 ± 0.0 (n=5) | 1500.0 ± 300.0 (n=3) | 1491.8 ± 71.0 (n=5) | 2817.2 ± 41.4 (n=5) | 3065.8 ± 38.3 (n=5) | 3375.9 ± 45.6 (n=5) | 44.0 ± 5.1 (n=5) | 2310.7 ± 2092.2 (n=5) |
 | LEG2 | 16.0 ± 0.0 (n=5) | 20.2 ± 0.4 (n=5) | 1100.0 ± 424.3 (n=2) | 1447.9 ± 95.9 (n=5) | 2760.4 ± 104.4 (n=5) | 2978.3 ± 97.9 (n=5) | 3350.0 ± 78.3 (n=5) | 46.4 ± 3.9 (n=5) | 3226.9 ± 2632.2 (n=5) |
 | NEW | 2.0 ± 0.0 (n=5) | 104.0 ± 8.9 (n=5) | 1160.5 ± 55.9 (n=2) | 253.8 ± 17.0 (n=5) | 1827.1 ± 125.1 (n=5) | 2554.7 ± 121.2 (n=5) | 3165.0 ± 89.6 (n=5) | 54.3 ± 4.0 (n=5) | 1718.7 ± 205.7 (n=5) |
+| NEWnoidle | 16.0 ± 0.0 (n=5) | 20.0 ± 0.0 (n=5) | 1220.5 ± 706.4 (n=2) | 1716.3 ± 652.8 (n=5) | 2799.1 ± 51.2 (n=5) | 3068.3 ± 48.6 (n=5) | 3360.7 ± 101.3 (n=5) | 46.4 ± 5.2 (n=5) | 1485.6 ± 141.6 (n=5) |
 
 ![W10 reactivation: capacity](charts/g_w10_slots.svg)
 
@@ -114,18 +119,18 @@ hl = high throughput, low occupancy (512 B writes, fast reader); hh = high/high;
 
 | mode | U64 | LEG16 | LEG2 | NEW | NEWnoidle | NEW16 |
 |---|---|---|---|---|---|---|
-| hl | 377.8 MB/s, avg 16 slots, end 16 | 323.0 MB/s, avg 21 slots, end 32 | 337.4 MB/s, avg 21 slots, end 16 | 327.5 MB/s, avg 16 slots, end 16 | n/a | n/a |
-| hh | 2120.5 MB/s, avg 16 slots, end 16 | 1988.2 MB/s, avg 16 slots, end 16 | 2056.0 MB/s, avg 16 slots, end 16 | 2091.1 MB/s, avg 16 slots, end 16 | n/a | n/a |
-| ll | 0.0 MB/s, avg 16 slots, end 16 | 0.0 MB/s, avg 16 slots, end 16 | 0.0 MB/s, avg 7 slots, end 4 | 0.0 MB/s, avg 7 slots, end 4 | n/a | n/a |
-| lh | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | n/a | n/a |
+| hl | 377.8 MB/s, avg 16 slots, end 16 | 323.0 MB/s, avg 21 slots, end 32 | 337.4 MB/s, avg 21 slots, end 16 | 327.5 MB/s, avg 16 slots, end 16 | 334.0 MB/s, avg 18 slots, end 16 | n/a |
+| hh | 2120.5 MB/s, avg 16 slots, end 16 | 1988.2 MB/s, avg 16 slots, end 16 | 2056.0 MB/s, avg 16 slots, end 16 | 2091.1 MB/s, avg 16 slots, end 16 | 2107.7 MB/s, avg 20 slots, end 16 | n/a |
+| ll | 0.0 MB/s, avg 16 slots, end 16 | 0.0 MB/s, avg 16 slots, end 16 | 0.0 MB/s, avg 7 slots, end 4 | 0.0 MB/s, avg 7 slots, end 4 | 0.0 MB/s, avg 7 slots, end 4 | n/a |
+| lh | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | 0.2 MB/s, avg 16 slots, end 16 | n/a |
 
 ## W12: concurrency and lifetime
 
 | mode | U64 | LEG16 | LEG2 | NEW | NEWnoidle | NEW16 |
 |---|---|---|---|---|---|---|
-| churn | 144300 pipes/s (ok,ok) | 135936 pipes/s (ok,ok) | 148612 pipes/s (ok,ok) | 123488 pipes/s (ok,ok) | n/a | n/a |
-| uid | ok,ok | ok,ok | ok,ok | ok,ok | n/a | n/a |
-| resize | ok,ok | ok,ok | ok,ok | ok,ok | n/a | n/a |
+| churn | 144300 pipes/s (ok,ok) | 135936 pipes/s (ok,ok) | 148612 pipes/s (ok,ok) | 123488 pipes/s (ok,ok) | 124844 pipes/s (ok,ok) | n/a |
+| uid | ok,ok | ok,ok | ok,ok | ok,ok | ok,ok | n/a |
+| resize | ok,ok | ok,ok | ok,ok | ok,ok | ok,ok | n/a |
 
 ## Small messages (graph 10)
 
@@ -139,6 +144,8 @@ hl = high throughput, low occupancy (512 B writes, fast reader); hh = high/high;
 | LEG2 | 512 | 345.00 ± 4.78 (n=3) | 28270 ± 199 (n=3) | 35.07 | 42.33 |
 | NEW | 64 | 48.08 ± 0.18 (n=3) | 28269 ± 234 (n=3) | 34.90 | 43.07 |
 | NEW | 512 | 328.94 ± 15.83 (n=3) | 27983 ± 114 (n=3) | 35.24 | 43.21 |
+| NEWnoidle | 64 | 48.19 ± 0.33 (n=3) | 28856 ± 45 (n=3) | 34.44 | 41.72 |
+| NEWnoidle | 512 | 330.92 ± 6.41 (n=3) | 28904 ± 368 (n=3) | 34.75 | 42.45 |
 
 ![Graph 10: small-message overhead](charts/g10_small_messages.svg)
 
