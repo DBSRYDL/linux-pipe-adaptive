@@ -35,7 +35,7 @@ echo start > /tmp/log
 ( while :; do echo "tick $i" >> /tmp/log; $BB usleep 100000; done ) &
 i=0; while [ $i -lt $N_LOW ]; do $BB tail -f /tmp/log | $BB grep tick > /dev/null & i=$((i+1)); done
 $BB sleep 2
-SOFT=$(( 16 * (N_IDLE + N_LOW + 2) + 64 ))
+SOFT=$(( 16 * (N_IDLE + N_LOW + 2) + ${headroom:-0} ))
 put pipe-user-pages-soft $SOFT
 echo "V3META soft=$SOFT uid_bufs_at_start=$(dv uid_pipe_bufs) total_slots_at_start=$(dv total_slots)"
 $BB sleep 5

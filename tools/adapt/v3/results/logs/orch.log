@@ -1,0 +1,4 @@
+12/08 01:04:02 orchestrator start pid 87134 host gov=performance,no_turbo=1
+12/08 01:04:02 start syn-NEW attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/syn-NEW.plan /home/leeyungyo/lpa-v3/results/syn-NEW 2300
+12/08 01:42:23 killing leftover qemu 87129
+12/08 01:42:28 FAIL syn-NEW rc=1 2306s

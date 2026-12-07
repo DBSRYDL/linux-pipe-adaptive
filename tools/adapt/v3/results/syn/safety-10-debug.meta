@@ -1,0 +1,5 @@
+kernel=/home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba-debug sha256=b9999f9642427eae
+plan=/home/leeyungyo/lpa-v3/plans/safety-10.plan sha256=eb761463b3dfbc81 pbnew=8d6d45ccfb97db7b
+host_governor=performance host_no_turbo=1 host_cpus=0,2,4,6 accel=kvm mem=4G
+start=2026-12-08T00:58:05+09:00
+end=2026-12-08T00:59:13+09:00 secs=68 qemu_rc=0

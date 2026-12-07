@@ -313,7 +313,9 @@ static int run_w9(void)
 	long long soft0 = sysctl_get("pipe-user-pages-soft");
 	long long total = 0, uid0;
 	pthread_t lt;
-	uint64_t t0, last_bytes = 0, bytes_half = 0;
+	uint64_t t0, last_bytes = 0, bytes_half = 0, t_last = 0, t_half = 0,
+		 t_first = 0, t_end;
+	long long late_max = 0;
 	int i, ncpu = sysconf(_SC_NPROCESSORS_ONLN);
 	int ticks = g_dur * 10, k;
 	double tput_all, tput_half, tput_first;
@@ -360,10 +362,15 @@ static int run_w9(void)
 		long long si = 0, sl = 0, sb = 0;
 		uint64_t b = 0;
 
+		uint64_t tn;
+
 		while (now_ns() < t0 + (uint64_t)k * 100000000ull)
 			sleep_ms(5);
 		for (i = 0; i < g_busy; i++)
 			b += atomic_load(&bs[i].bytes);
+		tn = now_ns();
+		if ((long long)((tn - t0) / 1000000) - k * 100 > late_max)
+			late_max = (tn - t0) / 1000000 - k * 100;
 		for (i = 0; i < g_idle; i++)
 			si += psize(idle[i][1]);
 		for (i = 0; i < g_low; i++)
@@ -373,17 +380,24 @@ static int run_w9(void)
 		if (sb > busy_max)
 			busy_max = sb;
 		if (reached_ms < 0 && sb >= 256LL * g_busy)
-			reached_ms = k * 100;
+			reached_ms = (tn - t0) / 1000000;
 		counters(c, sizeof(c));
-		printf("V3TL w=W9 label=%s rep=%d t_ms=%d busy_mbps=%.1f "
-		       "idle_slots=%lld low_slots=%lld busy_slots=%lld %s\n",
-		       label, rep, k * 100, (b - last_bytes) / 1e5, si, sl, sb,
-		       c);
+		printf("V3TL w=W9 label=%s rep=%d t_ms=%d t_real_ms=%lld "
+		       "busy_mbps=%.1f idle_slots=%lld low_slots=%lld "
+		       "busy_slots=%lld %s\n", label, rep, k * 100,
+		       (long long)((tn - t0) / 1000000),
+		       (b - last_bytes) * 1e3 / (double)(tn - (t_last ? t_last : t0)),
+		       si, sl, sb, c);
 		last_bytes = b;
-		if (k == ticks / 2)
+		t_last = tn;
+		if (k == ticks / 2) {
 			bytes_half = b;
-		if (k == 20)
+			t_half = tn;
+		}
+		if (k == 20) {
 			first_bytes = b;
+			t_first = tn;
+		}
 		busy_sum_end = sb;
 	}
 	atomic_store(&low_stop, 1);
@@ -392,9 +406,12 @@ static int run_w9(void)
 		stream_stop(&bs[i]);
 		bad += atomic_load(&bs[i].bad);
 	}
-	tput_all = last_bytes / (g_dur * 1e6);
-	tput_half = (last_bytes - bytes_half) / ((g_dur - g_dur / 2) * 1e6);
-	tput_first = first_bytes / 2e6;
+	t_end = t_last;
+	/* bytes per us = MB/s; use measured time, not the nominal tick time */
+	tput_all = last_bytes * 1e3 / (double)(t_end - t0);
+	tput_half = t_half ? (last_bytes - bytes_half) * 1e3 /
+			     (double)(t_end - t_half) : -1;
+	tput_first = t_first ? first_bytes * 1e3 / (double)(t_first - t0) : -1;
 	{
 		long long si = 0, sl = 0;
 
@@ -410,12 +427,15 @@ static int run_w9(void)
 		       "busy_slots_end=%lld busy_slots_max=%lld "
 		       "busy_reach_max_ms=%lld idle_slots_end=%lld "
 		       "low_slots_end=%lld low_lat_p50_us=%.1f "
-		       "low_lat_p99_us=%.1f integrity=%s %s\n",
+		       "low_lat_p99_us=%.1f elapsed_ms=%lld tick_late_max_ms=%lld "
+		       "integrity=%s %s\n",
 		       g_idle, g_low, g_busy, g_dur, g_budget,
 		       sysctl_get("pipe-user-pages-soft"), total, uid0,
 		       tput_all, tput_half, tput_first, busy_sum_end, busy_max,
 		       reached_ms, si, sl, pct(low_lat, low_lat_n, 0.5),
-		       pct(low_lat, low_lat_n, 0.99), bad ? "FAIL" : "ok", c);
+		       pct(low_lat, low_lat_n, 0.99),
+		       (long long)((t_end - t0) / 1000000), late_max,
+		       bad ? "FAIL" : "ok", c);
 	}
 	for (i = 0; i < g_idle; i++) {
 		close(idle[i][0]);
@@ -672,7 +692,8 @@ static int run_w10(int idle_s, int burst_s)
 	struct stream st;
 	int k, ticks = burst_s * 50, s_before, s;
 	long long t16 = -1, t64 = -1, t256 = -1, maxs = 0;
-	uint64_t t0, last = 0, b100 = 0, b500 = 0, b1000 = 0;
+	uint64_t t0, last = 0, b100 = 0, b500 = 0, b1000 = 0, tn = 0,
+		 tl = 0, t100 = 0, t500 = 0, t1000 = 0;
 	unsigned char x[100];
 	char c[512];
 	double p50, p99, pmax;
@@ -699,26 +720,35 @@ static int run_w10(int idle_s, int burst_s)
 		while (now_ns() < t0 + (uint64_t)k * 20000000ull)
 			sleep_ms(1);
 		b = atomic_load(&st.bytes);
+		tn = now_ns();
 		s = psize(st.rfd);
 		if (s > maxs)
 			maxs = s;
 		if (t16 < 0 && s >= 16)
-			t16 = k * 20;
+			t16 = (tn - t0) / 1000000;
 		if (t64 < 0 && s >= 64)
-			t64 = k * 20;
+			t64 = (tn - t0) / 1000000;
 		if (t256 < 0 && s >= 256)
-			t256 = k * 20;
-		if (k == 5)
+			t256 = (tn - t0) / 1000000;
+		if (k == 5) {
 			b100 = b;
-		if (k == 25)
+			t100 = tn;
+		}
+		if (k == 25) {
 			b500 = b;
-		if (k == 50)
+			t500 = tn;
+		}
+		if (k == 50) {
 			b1000 = b;
+			t1000 = tn;
+		}
 		if (k <= 100 || k % 10 == 0)
-			printf("V3TL w=W10 label=%s rep=%d t_ms=%d slots=%d "
-			       "mbps=%.1f\n", label, rep, k * 20, s,
-			       (b - last) / 2e4);
+			printf("V3TL w=W10 label=%s rep=%d t_ms=%d "
+			       "t_real_ms=%lld slots=%d mbps=%.1f\n", label,
+			       rep, k * 20, (long long)((tn - t0) / 1000000), s,
+			       (b - last) * 1e3 / (double)(tn - (tl ? tl : t0)));
 		last = b;
+		tl = tn;
 	}
 	stream_stop(&st);
 	bad = atomic_load(&st.bad);
@@ -732,8 +762,11 @@ static int run_w10(int idle_s, int burst_s)
 	       "mbps_first100ms=%.1f mbps_first500ms=%.1f mbps_first1s=%.1f "
 	       "mbps_all=%.1f wlat_p50_us=%.1f wlat_p99_us=%.1f "
 	       "wlat_max_us=%.1f integrity=%s %s\n", idle_s, burst_s,
-	       s_before, maxs, t16, t64, t256, b100 / 1e5, b500 / 5e5,
-	       b1000 / 1e6, last / (burst_s * 1e6), p50, p99, pmax,
+	       s_before, maxs, t16, t64, t256,
+	       t100 ? b100 * 1e3 / (double)(t100 - t0) : -1,
+	       t500 ? b500 * 1e3 / (double)(t500 - t0) : -1,
+	       t1000 ? b1000 * 1e3 / (double)(t1000 - t0) : -1,
+	       last * 1e3 / (double)(tn - t0), p50, p99, pmax,
 	       bad ? "FAIL" : "ok", c);
 	return bad != 0;
 }
@@ -748,6 +781,7 @@ static int run_w11(const char *mode, int dur)
 	int k;
 	char c[512];
 	long long g0 = dbg("grow_count"), h0 = dbg("shrink_count"), bad;
+	uint64_t bend, tend;
 
 	stream_init(&st, 0, 1);
 	if (!strcmp(mode, "hl")) {		/* high tput, low occupancy */
@@ -781,6 +815,8 @@ static int run_w11(const char *mode, int dur)
 			printf("V3TL w=W11 label=%s rep=%d mode=%s t_ms=%d "
 			       "slots=%lld\n", label, rep, mode, k * 100, s);
 	}
+	bend = atomic_load(&st.bytes);
+	tend = now_ns();
 	s = psize(st.rfd);
 	stream_stop(&st);
 	bad = atomic_load(&st.bad);
@@ -789,7 +825,7 @@ static int run_w11(const char *mode, int dur)
 	printf("mode=%s dur=%d mbps=%.2f slots_end=%lld slots_avg=%.1f "
 	       "slots_min=%lld slots_max=%lld grows=%lld shrinks=%lld "
 	       "integrity=%s %s\n", mode, dur,
-	       atomic_load(&st.bytes) / (dur * 1e6), s, (double)sum / n, mins,
+	       bend * 1e3 / (double)(tend - t0), s, (double)sum / n, mins,
 	       maxs, g0 >= 0 ? dbg("grow_count") - g0 : -1,
 	       h0 >= 0 ? dbg("shrink_count") - h0 : -1, bad ? "FAIL" : "ok",
 	       c);
@@ -972,13 +1008,18 @@ static int run_small(int msg, int dur)
 	unsigned long long msgs = 0;
 	char c[512];
 	struct stream st;
+	uint64_t sbytes;
+	double sdt, pdt;
 
 	/* 1. one-way stream of small writes */
 	stream_init(&st, 0, 1);
 	st.wchunk = msg;
 	st.rchunk = 4096;
 	stream_start(&st);
+	t0 = now_ns();
 	sleep_ms(dur * 1000);
+	sbytes = atomic_load(&st.bytes);
+	sdt = (now_ns() - t0) / 1e9;
 	stream_stop(&st);
 	/* 2. ping-pong RTT */
 	make_pipe(a);
@@ -1010,6 +1051,7 @@ static int run_small(int msg, int dur)
 			lat[n++] = now_ns() - s;
 		msgs++;
 	}
+	pdt = (now_ns() - t0) / 1e9;
 	close(a[1]);
 	waitpid(pid, &i, 0);
 	counters(c, sizeof(c));
@@ -1017,9 +1059,8 @@ static int run_small(int msg, int dur)
 	printf("msg=%d dur=%d stream_mbps=%.2f stream_msgs_per_s=%.0f "
 	       "rtt_p50_us=%.2f rtt_p99_us=%.2f pingpong_per_s=%.0f "
 	       "integrity=%s %s\n", msg, dur,
-	       atomic_load(&st.bytes) / (dur * 1e6),
-	       atomic_load(&st.bytes) / (double)msg / dur,
-	       pct(lat, n, 0.5), pct(lat, n, 0.99), msgs / (double)dur,
+	       sbytes / (sdt * 1e6), sbytes / (double)msg / sdt,
+	       pct(lat, n, 0.5), pct(lat, n, 0.99), msgs / pdt,
 	       atomic_load(&st.bad) ? "FAIL" : "ok", c);
 	return 0;
 }
