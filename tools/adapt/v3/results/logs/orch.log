@@ -19,3 +19,5 @@
 12/08 04:26:16 done syn-LEG2 rc=0 2732s
 12/08 04:26:21 start syn-NEWnoidle attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/syn-NEWnoidle.plan /home/leeyungyo/lpa-v3/results/syn-NEWnoidle 9200
 12/08 05:10:22 done syn-NEWnoidle rc=0 2641s
+12/08 05:10:28 start syn-NEW16 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/syn-NEW16.plan /home/leeyungyo/lpa-v3/results/syn-NEW16 9200
+12/08 05:46:29 done syn-NEW16 rc=0 2161s
