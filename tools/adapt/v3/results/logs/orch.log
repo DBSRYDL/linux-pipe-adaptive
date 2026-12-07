@@ -73,3 +73,5 @@
 12/08 08:13:29 done rep-LEG2 rc=0 91s
 12/08 08:13:33 start rep-U64 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-orig-6a0d8f94f /home/leeyungyo/lpa-v3/plans/rep-U64.plan /home/leeyungyo/lpa-v3/results/rep-U64 4400
 12/08 08:15:03 done rep-U64 rc=0 90s
+12/08 08:15:07 start rep-LEG16 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-legacy-2bdbf48ff /home/leeyungyo/lpa-v3/plans/rep-LEG16.plan /home/leeyungyo/lpa-v3/results/rep-LEG16 4400
+12/08 08:16:37 done rep-LEG16 rc=0 90s
