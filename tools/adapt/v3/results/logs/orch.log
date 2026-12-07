@@ -69,3 +69,5 @@
 12/08 08:10:20 done rep-NEWnoidle rc=0 90s
 12/08 08:10:24 start rep-NEW attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/rep-NEW.plan /home/leeyungyo/lpa-v3/results/rep-NEW 4400
 12/08 08:11:54 done rep-NEW rc=0 90s
+12/08 08:11:58 start rep-LEG2 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-legacy-2bdbf48ff /home/leeyungyo/lpa-v3/plans/rep-LEG2.plan /home/leeyungyo/lpa-v3/results/rep-LEG2 4400
+12/08 08:13:29 done rep-LEG2 rc=0 91s
