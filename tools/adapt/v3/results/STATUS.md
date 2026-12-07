@@ -1,15 +1,23 @@
-# v3 queue status (12/08 01:04:02)
+# v3 queue status (12/08 01:42:46)
 
-orchestrator pid 87134 | host gov=performance,no_turbo=1 | disk free 359G | mem avail 4361 MB
+orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 359G | mem avail 4154 MB
 
 | id | state | note |
 |---|---|---|
-| syn-NEW | pending |  |
+| pbnew-fix | pending |  |
+| syn-NEW | failed x1 | rc=1 2306s FAIL no-clean-V3_DONE qemu_rc=124 rows=28 (/home/leeyungyo/lpa-v3/results/syn-NEW)  |
 | syn-LEG16 | pending |  |
 | syn-U64 | pending |  |
 | syn-LEG2 | pending |  |
 | syn-NEWnoidle | pending |  |
 | syn-NEW16 | pending |  |
+| syn-NEW-redo | pending |  |
+| w9z-NEW | pending |  |
+| w9z-LEG16 | pending |  |
+| w9z-U64 | pending |  |
+| w9z-LEG2 | pending |  |
+| w9z-NEWnoidle | pending |  |
+| w9z-NEW16 | pending |  |
 | mix-U64 | pending |  |
 | mix-LEG16 | pending |  |
 | mix-LEG2 | pending |  |
