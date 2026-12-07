@@ -31,3 +31,5 @@
 12/08 05:51:45 done w9z-U64 rc=0 90s
 12/08 05:51:50 start w9z-LEG2 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-legacy-2bdbf48ff /home/leeyungyo/lpa-v3/plans/w9z-LEG2.plan /home/leeyungyo/lpa-v3/results/w9z-LEG2 4400
 12/08 05:53:20 done w9z-LEG2 rc=0 90s
+12/08 05:53:24 start w9z-NEWnoidle attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/w9z-NEWnoidle.plan /home/leeyungyo/lpa-v3/results/w9z-NEWnoidle 4400
+12/08 05:54:54 done w9z-NEWnoidle rc=0 90s

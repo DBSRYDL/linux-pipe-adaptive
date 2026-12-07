@@ -17,6 +17,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 | w9z-LEG16 | OK |
 | w9z-LEG2 | OK |
 | w9z-NEW | OK |
+| w9z-NEWnoidle | OK |
 | w9z-U64 | OK |
 
 ## Cells
@@ -70,8 +71,9 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 | LEG16-H0 | 4321.1 ± 130.6 (n=5) | 4221.7 ± 206.2 (n=5) | 32.0 ± 0.0 (n=5) | n/a | 8000.0 ± 0.0 (n=5) | 8000.0 ± 0.0 (n=5) | 1.7 ± 0.1 (n=5) | 885.6 ± 469.8 (n=5) | -1.0 ± 0.0 (n=5) |
 | LEG2-H0 | 6469.3 ± 161.4 (n=5) | 6717.4 ± 192.0 (n=5) | 377.6 ± 85.9 (n=5) | 4801.0 (n=1) | 8000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 1.8 ± 0.1 (n=5) | 58.4 ± 31.0 (n=5) | -1.0 ± 0.0 (n=5) |
 | NEW-H0 | 6422.7 ± 68.4 (n=5) | 6684.5 ± 86.6 (n=5) | 371.2 ± 28.6 (n=5) | n/a | 1000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 1.8 ± 0.0 (n=5) | 60.0 ± 31.6 (n=5) | 6.0 ± 3.2 (n=5) |
+| NEWnoidle-H0 | 6458.6 ± 77.9 (n=5) | 6749.0 ± 102.8 (n=5) | 396.8 ± 70.1 (n=5) | 8003.0 (n=1) | 8000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 1.8 ± 0.1 (n=5) | 59.2 ± 31.3 (n=5) | 6.0 ± 3.2 (n=5) |
 
-Busy-pipe throughput vs U64 (headroom 0): U64 +0.0%, LEG16 -1.3%, LEG2 +47.7%, NEW +46.7%
+Busy-pipe throughput vs U64 (headroom 0): U64 +0.0%, LEG16 -1.3%, LEG2 +47.7%, NEW +46.7%, NEWnoidle +47.5%
 
 ![Graph 7 (H0): busy throughput, fully booked budget](charts/g7_w9h0_busy_throughput.svg)
 
