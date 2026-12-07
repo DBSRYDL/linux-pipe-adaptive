@@ -1,0 +1,67 @@
+# accel=kvm
+# boot_id=98d4567f-918b-4d7e-8812-747bb7952fec
+# clocksource=kvm-clock
+# configs=A64 A1M G3S1 G4S1
+# data_files=65708
+# date_utc=20261206T213240Z
+# default.pipe-adaptive=0
+# default.pipe-adaptive-debug=0
+# default.pipe-adaptive-grow=0
+# default.pipe-adaptive-max-slots=256
+# default.pipe-adaptive-min-slots=2
+# default.pipe-adaptive-params=0 0 0 0
+# default.pipe-adaptive-shrink=0
+# default.pipe-adaptive-window-ms=100
+# default.pipe-max-size=1048576
+# default.pipe-user-pages-hard=0
+# default.pipe-user-pages-soft=16384
+# guest=4G smp 4,sockets=4,cores=1,threads=1
+# guest_cpu_use=tar 0, pigz 1 or 1-2, pipebench 3
+# guest_cpus=4
+# guest_kernel=5.4.214+
+# guest_mem_kb=4044680
+# host_cpu=12th Gen Intel(R) Core(TM) i5-1240P
+# host_cpus=0,2,4,6
+# host_governor=performance
+# host_turbo=off
+# hypervisor=KVM
+# initramfs=full 466ff300f28a96edce733cfce329f6b7c539e54025b7965626e729ede2802296
+# kernel_commit=2bdbf48ff
+# kernel_kind=ours
+# kernel_sha256=99461b1481c5eb80bc90966ae73269bbe217f7bf732f728954a7ec4cec078e3b
+# kernel_source_commit=2bdbf48ff
+# pigz_version=pigz 2.8
+# prep_runs=1
+# qemu=QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+# reps=3
+# tag=roundA
+# tar_stream_bytes=940820480
+# tar_stream_sha256=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476
+# tar_version=tar (GNU tar) 1.35
+# tools_commit=ff40c98bd
+# workloads=real1
+config,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,ebusy,denied,decide,resize_ns,elapsed_ms,bytes,reserved_end_slots,reserved_src,write_ms,busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,idle_changes,idle_full_waits,timeline
+A64,REAL,tar-pigz-L6-P1,none,1,22.63,0.00,0.00,16.0,16,0,0,0,0,0,0,39641.9,940820480,16,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,REAL,tar-pigz-L6-P1,none,1,23.19,0.00,0.00,256.0,256,0,0,0,0,0,0,38693.1,940820480,256,total_slots,0.0,,0.0,0,0,,,,,,,
+G3S1,REAL,tar-pigz-L6-P1,none,1,23.13,0.00,0.00,54.3,128,3,0,0,0,380,45129,38792.4,940820480,128,total_slots,0.0,,0.0,0,0,,,,,,,
+G4S1,REAL,tar-pigz-L6-P1,none,1,23.14,0.00,0.00,31.8,32,1,0,0,0,380,5297,38777.6,940820480,32,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,REAL,tar-pigz-L6-P1,none,1,23.15,0.00,0.00,256.0,256,0,0,0,0,0,0,38754.6,940820480,256,total_slots,0.0,,0.0,0,0,,,,,,,
+G3S1,REAL,tar-pigz-L6-P1,none,1,23.22,0.00,0.00,55.9,64,2,0,0,0,379,22847,38644.5,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+G4S1,REAL,tar-pigz-L6-P1,none,1,23.29,0.00,0.00,31.8,32,1,0,0,0,377,8344,38516.8,940820480,32,total_slots,0.0,,0.0,0,0,,,,,,,
+A64,REAL,tar-pigz-L6-P1,none,1,22.55,0.00,0.00,16.0,16,0,0,0,0,0,0,39781.7,940820480,16,total_slots,0.0,,0.0,0,0,,,,,,,
+G3S1,REAL,tar-pigz-L6-P1,none,1,23.02,0.00,0.00,51.4,64,2,0,0,0,381,28807,38982.4,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+G4S1,REAL,tar-pigz-L6-P1,none,1,23.18,0.00,0.00,31.8,32,1,0,0,0,379,5422,38704.8,940820480,32,total_slots,0.0,,0.0,0,0,,,,,,,
+A64,REAL,tar-pigz-L6-P1,none,1,22.67,0.00,0.00,16.0,16,0,0,0,0,0,0,39569.8,940820480,16,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,REAL,tar-pigz-L6-P1,none,1,23.27,0.00,0.00,256.0,256,0,0,0,0,0,0,38549.9,940820480,256,total_slots,0.0,,0.0,0,0,,,,,,,
+A64,REAL,tar-pigz-L1-P2,none,1,122.41,0.00,0.00,16.0,16,0,0,0,0,0,0,7329.6,940820480,16,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,REAL,tar-pigz-L1-P2,none,1,125.10,0.00,0.00,256.0,256,0,0,0,0,0,0,7172.4,940820480,256,total_slots,0.0,,0.0,0,0,,,,,,,
+G3S1,REAL,tar-pigz-L1-P2,none,1,124.63,0.00,0.00,60.2,64,2,0,0,0,72,27030,7199.2,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+G4S1,REAL,tar-pigz-L1-P2,none,1,124.88,0.00,0.00,62.4,64,2,0,0,0,72,13943,7184.8,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,REAL,tar-pigz-L1-P2,none,1,125.22,0.00,0.00,256.0,256,0,0,0,0,0,0,7165.4,940820480,256,total_slots,0.0,,0.0,0,0,,,,,,,
+G3S1,REAL,tar-pigz-L1-P2,none,1,124.70,0.00,0.00,61.5,64,2,0,0,0,72,14263,7195.4,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+G4S1,REAL,tar-pigz-L1-P2,none,1,124.69,0.00,0.00,62.4,64,2,0,0,0,72,8032,7195.7,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+A64,REAL,tar-pigz-L1-P2,none,1,122.50,0.00,0.00,16.0,16,0,0,0,0,0,0,7324.4,940820480,16,total_slots,0.0,,0.0,0,0,,,,,,,
+G3S1,REAL,tar-pigz-L1-P2,none,1,125.24,0.00,0.00,62.4,64,2,0,0,0,72,15860,7164.1,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+G4S1,REAL,tar-pigz-L1-P2,none,1,124.70,0.00,0.00,62.4,64,2,0,0,0,72,4043,7195.0,940820480,64,total_slots,0.0,,0.0,0,0,,,,,,,
+A64,REAL,tar-pigz-L1-P2,none,1,122.23,0.00,0.00,16.0,16,0,0,0,0,0,0,7340.7,940820480,16,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,REAL,tar-pigz-L1-P2,none,1,125.11,0.00,0.00,256.0,256,0,0,0,0,0,0,7171.8,940820480,256,total_slots,0.0,,0.0,0,0,,,,,,,
