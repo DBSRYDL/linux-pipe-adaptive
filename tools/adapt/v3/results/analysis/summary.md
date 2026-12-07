@@ -14,6 +14,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 | syn-NEW16 | OK |
 | syn-NEWnoidle | OK |
 | syn-U64 | OK |
+| w9z-NEW | OK |
 
 ## Cells
 
@@ -62,6 +63,21 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 
 | cell | busy_mbps | busy_mbps_2nd_half | busy_slots_end | busy_reach_max_ms | idle_slots_end | low_slots_end | low_lat_p99_us | denied_budget | grow_retry_ok |
 |---|---|---|---|---|---|---|---|---|---|
+| NEW-H0 | 6422.7 ± 68.4 (n=5) | 6684.5 ± 86.6 (n=5) | 371.2 ± 28.6 (n=5) | n/a | 1000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 1.8 ± 0.0 (n=5) | 60.0 ± 31.6 (n=5) | 6.0 ± 3.2 (n=5) |
+
+![Graph 7 (H0): busy throughput, fully booked budget](charts/g7_w9h0_busy_throughput.svg)
+
+![W9-H0 rep 1: reserved slots of the 2 busy pipes](charts/g4_w9h0_busy_slots.svg)
+
+![W9-H0 rep 1: reserved slots of the 500 idle pipes](charts/g3_w9h0_idle_slots.svg)
+
+![W9-H0 rep 1: reserved slots of the 500 low-load pipes](charts/g3_w9h0_low_slots.svg)
+
+![W9-H0 rep 1: busy throughput per 100 ms](charts/g7_w9h0_busy_mbps_tl.svg)
+
+![Graph 5 (H0): UID total](charts/g5_w9h0_uid_total.svg)
+
+![Graph 6 (H0): budget return vs grow (NEW)](charts/g6_w9h0_budget_NEW.svg)
 
 ### W9b: 450 idle + 450 low + 100 busy pipes (headroom 256 slots)
 
