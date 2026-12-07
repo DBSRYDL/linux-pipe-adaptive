@@ -215,12 +215,14 @@ Time change vs U64 (first boot): U64: H1 +0.0%, H2 +0.0%, LEG16: H1 -0.9%, H2 +0
 
 | cell | U64 ms | A64 ms | G3-S1-m2 ms | G4-S1-m2 ms | G3-S1-m2 vs U64 | G4-S1-m2 vs U64 |
 |---|---|---|---|---|---|---|
-| A1-L1P2 | 7317 (n=10) | n/a | n/a | n/a | n/a | n/a |
-| A2 | 4756 (n=10) | n/a | n/a | n/a | n/a | n/a |
-| A3 | 1858 (n=10) | n/a | n/a | n/a | n/a | n/a |
-| A4 | 1187 (n=10) | n/a | n/a | n/a | n/a | n/a |
+| A1-L1P2 | 7317 (n=10) | 7313 (n=10) | 7315 (n=10) | 7316 (n=10) | +0.0% | +0.0% |
+| A2 | 4756 (n=10) | 4787 (n=10) | 4765 (n=10) | 4760 (n=10) | -0.2% | -0.1% |
+| A3 | 1858 (n=10) | 1884 (n=10) | 1866 (n=10) | 1872 (n=10) | -0.4% | -0.7% |
+| A4 | 1187 (n=10) | 1181 (n=10) | 1204 (n=10) | 1196 (n=10) | -1.4% | -0.8% |
 
 (median elapsed ms; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)
+
+![Graph 9: real workload improvement](charts/g9_real_vs_u64.svg)
 
 ## W1-W6 regression (pipebench, reps 5 + warm-up 1)
 
