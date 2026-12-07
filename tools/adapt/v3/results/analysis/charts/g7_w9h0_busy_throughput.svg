@@ -15,16 +15,21 @@
 <text x="74" y="54.0" text-anchor="end">8000</text>
 <line x1="80" x2="880" y1="350.0" y2="350.0" stroke="#333"/>
 <text transform="translate(18,200.0) rotate(-90)" text-anchor="middle">MB/s (2 busy pipes total)</text>
-<rect x="120.0" y="188.0" width="159.0" height="162.0" fill="#4e79a7"><title>whole run LEG16: 4.32e+03</title></rect>
-<line x1="200.0" x2="200.0" y1="183.1" y2="192.9" stroke="#222"/>
-<rect x="280.0" y="191.7" width="159.0" height="158.3" fill="#f28e2b"><title>2nd half LEG16: 4.22e+03</title></rect>
-<line x1="360.0" x2="360.0" y1="184.0" y2="199.4" stroke="#222"/>
-<text transform="translate(280.0,364) rotate(30)" font-size="11">LEG16</text>
-<rect x="520.0" y="109.1" width="159.0" height="240.9" fill="#4e79a7"><title>whole run NEW: 6.42e+03</title></rect>
-<line x1="600.0" x2="600.0" y1="106.6" y2="111.7" stroke="#222"/>
-<rect x="680.0" y="99.3" width="159.0" height="250.7" fill="#f28e2b"><title>2nd half NEW: 6.68e+03</title></rect>
-<line x1="760.0" x2="760.0" y1="96.1" y2="102.6" stroke="#222"/>
-<text transform="translate(680.0,364) rotate(30)" font-size="11">NEW</text>
+<rect x="106.7" y="185.8" width="105.7" height="164.2" fill="#4e79a7"><title>whole run U64: 4.38e+03</title></rect>
+<line x1="160.0" x2="160.0" y1="179.7" y2="191.9" stroke="#222"/>
+<rect x="213.3" y="188.3" width="105.7" height="161.7" fill="#f28e2b"><title>2nd half U64: 4.31e+03</title></rect>
+<line x1="266.7" x2="266.7" y1="175.2" y2="201.3" stroke="#222"/>
+<text transform="translate(213.3,364) rotate(30)" font-size="11">U64</text>
+<rect x="373.3" y="188.0" width="105.7" height="162.0" fill="#4e79a7"><title>whole run LEG16: 4.32e+03</title></rect>
+<line x1="426.7" x2="426.7" y1="183.1" y2="192.9" stroke="#222"/>
+<rect x="480.0" y="191.7" width="105.7" height="158.3" fill="#f28e2b"><title>2nd half LEG16: 4.22e+03</title></rect>
+<line x1="533.3" x2="533.3" y1="184.0" y2="199.4" stroke="#222"/>
+<text transform="translate(480.0,364) rotate(30)" font-size="11">LEG16</text>
+<rect x="640.0" y="109.1" width="105.7" height="240.9" fill="#4e79a7"><title>whole run NEW: 6.42e+03</title></rect>
+<line x1="693.3" x2="693.3" y1="106.6" y2="111.7" stroke="#222"/>
+<rect x="746.7" y="99.3" width="105.7" height="250.7" fill="#f28e2b"><title>2nd half NEW: 6.68e+03</title></rect>
+<line x1="800.0" x2="800.0" y1="96.1" y2="102.6" stroke="#222"/>
+<text transform="translate(746.7,364) rotate(30)" font-size="11">NEW</text>
 <rect x="80" y="438" width="12" height="12" fill="#4e79a7"/>
 <text x="96" y="448">whole run</text>
 <rect x="181.5" y="438" width="12" height="12" fill="#f28e2b"/>
