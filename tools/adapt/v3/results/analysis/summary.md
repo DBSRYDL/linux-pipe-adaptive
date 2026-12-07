@@ -12,6 +12,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 | mix-NEW16 | OK |
 | mix-NEWnoidle | OK |
 | mix-U64 | OK |
+| rep-NEW16 | OK |
 | safety-10-debug | OK |
 | safety-100-debug | OK |
 | syn-LEG16 | OK |
@@ -193,6 +194,20 @@ hl = high throughput, low occupancy (512 B writes, fast reader); hh = high/high;
 | NEW16 | 512 | 329.59 ± 5.36 (n=3) | 28164 ± 123 (n=3) | 35.05 | 43.65 |
 
 ![Graph 10: small-message overhead](charts/g10_small_messages.svg)
+
+## Independent-boot replicate (W9, W10; 3 reps each)
+
+W9 replicate boot:
+
+| cell | busy_mbps | busy_slots_end | busy_reach_max_ms |
+|---|---|---|---|
+| NEW16 | 6352.9 ± 5.9 (n=3) | 96.0 ± 0.0 (n=3) | n/a |
+
+W10 replicate boot:
+
+| cell | t_ge256_ms | mbps_first1s | mbps_all |
+|---|---|---|---|
+| NEW16 | n/a | 3130.8 ± 43.9 (n=3) | 3364.2 ± 35.6 (n=3) |
 
 ## Group D: controlled mix of real programs under one UID budget
 

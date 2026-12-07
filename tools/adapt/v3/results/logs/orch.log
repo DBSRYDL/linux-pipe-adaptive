@@ -63,3 +63,5 @@
 12/08 07:46:03 done realC2-orig rc=0 421s
 12/08 07:46:08 start realC2-new attempt 1 (gov=performance,no_turbo=1): LAB=/home/leeyungyo/lpa-v3/real LPA_OLD=/home/leeyungyo/lpa-v3/realold LPA_ORDER=ours LPA_CFGS="A64 G3-S1-m2 G4-S1-m2"  bash /home/leeyungyo/다운로드/lpa-v2-c1.sh run-bg C2 v3n; ! grep -q 'REAL_RESULT: FAIL' /home/leeyungyo/lpa-v3/real/logs/run-C2-v3n.log && grep -q 'REAL_RESULT: OK' /home/leeyungyo/lpa-v3/real/logs/run-C2-v3n.log
 12/08 08:07:09 done realC2-new rc=0 1261s
+12/08 08:07:14 start rep-NEW16 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/rep-NEW16.plan /home/leeyungyo/lpa-v3/results/rep-NEW16 4400
+12/08 08:08:44 done rep-NEW16 rc=0 90s
