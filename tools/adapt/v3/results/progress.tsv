@@ -34,3 +34,4 @@ rep-NEW	1	08:10:24	08:11:54	90	0	gov=performance,no_turbo=1
 rep-LEG2	1	08:11:58	08:13:29	91	0	gov=performance,no_turbo=1
 rep-U64	1	08:13:33	08:15:03	90	0	gov=performance,no_turbo=1
 rep-LEG16	1	08:15:07	08:16:37	90	0	gov=performance,no_turbo=1
+mixrep-NEW	1	08:16:42	08:18:42	120	0	gov=performance,no_turbo=1
