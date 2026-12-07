@@ -24,3 +24,4 @@ bench-NEW-G3S1m2	1	06:08:57	06:33:58	1501	0	gov=performance,no_turbo=1
 bench-LEG-G3S1	1	06:34:04	06:59:04	1500	0	gov=performance,no_turbo=1
 realA-orig	1	06:59:10	07:07:40	510	0	gov=performance,no_turbo=1
 realA-new	1	07:07:46	07:31:47	1441	0	gov=performance,no_turbo=1
+realB-orig	1	07:31:53	07:33:53	120	0	gov=performance,no_turbo=1

@@ -1,0 +1,4 @@
+group,tag,cell,config,kernel_kind,boot_id,n,elapsed_ms_median,elapsed_ms_iqr,elapsed_ms_min,elapsed_ms_max,throughput_MBps_median,time_vs_U64_pct,throughput_gain_vs_U64_pct,reserved_avg_slots,reserved_peak_slots,reserved_src,grow,shrink,denied,decide,full_wait_ms,empty_wait_ms,verify_ok,out_bytes
+B,v3o,B1-L1P2,U64,orig,dfdff78d-6648-41ab-b087-8b6036e0ebd5,10,2315.4,5.9,2306.0,2319.0,86.84,100.00,0.00,16.0,16,getpipe_sz,0,0,0,0,,,10/10,76964752
+B,v3o,B2,U64,orig,dfdff78d-6648-41ab-b087-8b6036e0ebd5,10,1080.8,16.2,1064.0,1103.6,186.02,100.00,0.00,16.0,16,getpipe_sz,0,0,0,0,,,10/10,100629532
+B,v3o,B3,U64,orig,dfdff78d-6648-41ab-b087-8b6036e0ebd5,10,432.9,2.9,426.5,439.0,464.44,100.00,0.00,16.0,16,getpipe_sz,0,0,0,0,,,10/10,210821120
