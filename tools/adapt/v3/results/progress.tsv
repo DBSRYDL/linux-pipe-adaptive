@@ -26,3 +26,4 @@ realA-orig	1	06:59:10	07:07:40	510	0	gov=performance,no_turbo=1
 realA-new	1	07:07:46	07:31:47	1441	0	gov=performance,no_turbo=1
 realB-orig	1	07:31:53	07:33:53	120	0	gov=performance,no_turbo=1
 realB-new	1	07:33:57	07:38:57	300	0	gov=performance,no_turbo=1
+realC2-orig	1	07:39:02	07:46:03	421	0	gov=performance,no_turbo=1
