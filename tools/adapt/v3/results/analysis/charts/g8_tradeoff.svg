@@ -6,21 +6,23 @@
 <text x="80.0" y="416" text-anchor="middle">0</text>
 <text x="74" y="334.0" text-anchor="end">1600</text>
 <line x1="80" x2="870" y1="330.0" y2="330.0" stroke="#ddd"/>
-<text x="238.0" y="416" text-anchor="middle">800</text>
+<text x="238.0" y="416" text-anchor="middle">4000</text>
 <text x="74" y="264.0" text-anchor="end">3200</text>
 <line x1="80" x2="870" y1="260.0" y2="260.0" stroke="#ddd"/>
-<text x="396.0" y="416" text-anchor="middle">1600</text>
+<text x="396.0" y="416" text-anchor="middle">8000</text>
 <text x="74" y="194.0" text-anchor="end">4800</text>
 <line x1="80" x2="870" y1="190.0" y2="190.0" stroke="#ddd"/>
-<text x="554.0" y="416" text-anchor="middle">2400</text>
+<text x="554.0" y="416" text-anchor="middle">12000</text>
 <text x="74" y="124.0" text-anchor="end">6400</text>
 <line x1="80" x2="870" y1="120.0" y2="120.0" stroke="#ddd"/>
-<text x="712.0" y="416" text-anchor="middle">3200</text>
+<text x="712.0" y="416" text-anchor="middle">16000</text>
 <text x="74" y="54.0" text-anchor="end">8000</text>
 <line x1="80" x2="870" y1="50.0" y2="50.0" stroke="#ddd"/>
-<text x="870.0" y="416" text-anchor="middle">4000</text>
+<text x="870.0" y="416" text-anchor="middle">20000</text>
 <text x="475.0" y="436" text-anchor="middle">total reserved slots of the UID at the end</text>
 <text transform="translate(18,225.0) rotate(-90)" text-anchor="middle">busy MB/s</text>
-<circle cx="759.7" cy="113.3" r="6" fill="#4e79a7"/>
-<text x="768.7" y="105.3">NEW</text>
+<circle cx="715.8" cy="126.6" r="6" fill="#4e79a7"/>
+<text x="724.8" y="118.6">LEG16</text>
+<circle cx="215.9" cy="113.3" r="6" fill="#f28e2b"/>
+<text x="224.9" y="105.3">NEW</text>
 </svg>

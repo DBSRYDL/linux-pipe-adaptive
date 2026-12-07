@@ -1,11 +1,11 @@
-# v3 queue status (12/08 01:43:25)
+# v3 queue status (12/08 02:28:32)
 
-orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 359G | mem avail 4082 MB
+orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 359G | mem avail 4186 MB
 
 | id | state | note |
 |---|---|---|
 | pbnew-fix | done | ok 35s gov=performance,no_turbo=1 |
-| syn-NEW | failed x1 | rc=1 2306s FAIL no-clean-V3_DONE qemu_rc=124 rows=28 (/home/leeyungyo/lpa-v3/results/syn-NEW)  |
+| syn-NEW | done | rc=1 2306s FAIL no-clean-V3_DONE qemu_rc=124 rows=28 (/home/leeyungyo/lpa-v3/results/syn-NEW)  |
 | syn-LEG16 | pending |  |
 | syn-U64 | pending |  |
 | syn-LEG2 | pending |  |

@@ -11,3 +11,5 @@
 12/08 01:43:22 done pbnew-fix rc=0 35s
 12/08 01:43:26 start syn-NEW attempt 2 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/syn-NEW.plan /home/leeyungyo/lpa-v3/results/syn-NEW 9200
 12/08 02:28:27 done syn-NEW rc=0 2701s
+12/08 02:28:32 start syn-LEG16 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-legacy-2bdbf48ff /home/leeyungyo/lpa-v3/plans/syn-LEG16.plan /home/leeyungyo/lpa-v3/results/syn-LEG16 9200
+12/08 03:05:03 done syn-LEG16 rc=0 2191s
