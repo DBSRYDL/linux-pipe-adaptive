@@ -12,6 +12,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 | mix-NEW16 | OK |
 | mix-NEWnoidle | OK |
 | mix-U64 | OK |
+| rep-NEW | OK |
 | rep-NEW16 | OK |
 | rep-NEWnoidle | OK |
 | safety-10-debug | OK |
@@ -202,6 +203,7 @@ W9 replicate boot:
 
 | cell | busy_mbps | busy_slots_end | busy_reach_max_ms |
 |---|---|---|---|
+| NEW | 6646.4 ± 163.9 (n=3) | 309.3 ± 18.5 (n=3) | n/a |
 | NEWnoidle | 6606.1 ± 71.8 (n=3) | 298.7 ± 97.8 (n=3) | n/a |
 | NEW16 | 6352.9 ± 5.9 (n=3) | 96.0 ± 0.0 (n=3) | n/a |
 
@@ -209,6 +211,7 @@ W10 replicate boot:
 
 | cell | t_ge256_ms | mbps_first1s | mbps_all |
 |---|---|---|---|
+| NEW | n/a | 2572.6 ± 83.8 (n=3) | 3185.3 ± 80.8 (n=3) |
 | NEWnoidle | 1800.0 ± 0.0 (n=2) | 3112.8 ± 33.3 (n=3) | 3404.1 ± 38.6 (n=3) |
 | NEW16 | n/a | 3130.8 ± 43.9 (n=3) | 3364.2 ± 35.6 (n=3) |
 

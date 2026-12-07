@@ -30,3 +30,4 @@ realC2-orig	1	07:39:02	07:46:03	421	0	gov=performance,no_turbo=1
 realC2-new	1	07:46:08	08:07:09	1261	0	gov=performance,no_turbo=1
 rep-NEW16	1	08:07:14	08:08:44	90	0	gov=performance,no_turbo=1
 rep-NEWnoidle	1	08:08:50	08:10:20	90	0	gov=performance,no_turbo=1
+rep-NEW	1	08:10:24	08:11:54	90	0	gov=performance,no_turbo=1
