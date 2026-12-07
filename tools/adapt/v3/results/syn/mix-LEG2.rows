@@ -1,0 +1,12 @@
+V3ROW w=MIX label=LEG2 rep=1 phase=P h1_ms=4699 h2_ms=2423 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=2 phase=M h1_ms=4715 h2_ms=1913 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=3 phase=M h1_ms=4616 h2_ms=1911 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=4 phase=M h1_ms=4576 h2_ms=1921 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=5 phase=M h1_ms=4596 h2_ms=1919 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=6 phase=M h1_ms=4594 h2_ms=1898 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=7 phase=M h1_ms=4588 h2_ms=1921 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=8 phase=M h1_ms=4747 h2_ms=1905 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=9 phase=M h1_ms=4569 h2_ms=1901 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=10 phase=M h1_ms=4658 h2_ms=1901 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=LEG2 rep=11 phase=M h1_ms=4690 h2_ms=1906 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=5216 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIXVERIFY label=LEG2 tar_sha=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476 roundtrip_sha=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476 extracted_sha=421956b1c7b513210262a35e3d1a632587bb91ee326df4f460010287ec6060d3 integrity=ok
