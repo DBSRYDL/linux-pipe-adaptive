@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="460" font-family="sans-serif" font-size="12">
+<rect width="900" height="460" fill="white"/>
+<text x="450.0" y="22" text-anchor="middle" font-size="15" font-weight="bold">W1-W6 (diff cores): throughput vs fixed 64 KiB</text>
+<line x1="80" x2="880" y1="350.0" y2="350.0" stroke="#ddd"/>
+<text x="74" y="354.0" text-anchor="end">-12</text>
+<line x1="80" x2="880" y1="290.0" y2="290.0" stroke="#ddd"/>
+<text x="74" y="294.0" text-anchor="end">30.4</text>
+<line x1="80" x2="880" y1="230.0" y2="230.0" stroke="#ddd"/>
+<text x="74" y="234.0" text-anchor="end">72.8</text>
+<line x1="80" x2="880" y1="170.0" y2="170.0" stroke="#ddd"/>
+<text x="74" y="174.0" text-anchor="end">115.2</text>
+<line x1="80" x2="880" y1="110.0" y2="110.0" stroke="#ddd"/>
+<text x="74" y="114.0" text-anchor="end">157.6</text>
+<line x1="80" x2="880" y1="50.0" y2="50.0" stroke="#ddd"/>
+<text x="74" y="54.0" text-anchor="end">200</text>
+<line x1="80" x2="880" y1="333.0" y2="333.0" stroke="#333"/>
+<text transform="translate(18,200.0) rotate(-90)" text-anchor="middle">% vs fixed 64 KiB</text>
+<rect x="85.3" y="120.9" width="20.3" height="212.1" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 1m: 150</title></rect>
+<rect x="106.7" y="216.9" width="20.3" height="116.1" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 1m: 82</title></rect>
+<text transform="translate(106.7,364) rotate(30)" font-size="11">W1 1m</text>
+<rect x="138.7" y="91.6" width="20.3" height="241.4" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 1m-r1m: 171</title></rect>
+<rect x="160.0" y="234.7" width="20.3" height="98.3" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 1m-r1m: 69.4</title></rect>
+<text transform="translate(160.0,364) rotate(30)" font-size="11">W1 1m-r1m</text>
+<rect x="192.0" y="333.0" width="20.3" height="2.9" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 4k: -2.02</title></rect>
+<rect x="213.3" y="333.0" width="20.3" height="13.5" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 4k: -9.52</title></rect>
+<text transform="translate(213.3,364) rotate(30)" font-size="11">W1 4k</text>
+<rect x="245.3" y="333.0" width="20.3" height="0.8" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 4k-r1m: -0.559</title></rect>
+<rect x="266.7" y="333.0" width="20.3" height="13.9" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 4k-r1m: -9.8</title></rect>
+<text transform="translate(266.7,364) rotate(30)" font-size="11">W1 4k-r1m</text>
+<rect x="298.7" y="121.1" width="20.3" height="212.0" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 64k: 150</title></rect>
+<rect x="320.0" y="188.7" width="20.3" height="144.3" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 64k: 102</title></rect>
+<text transform="translate(320.0,364) rotate(30)" font-size="11">W1 64k</text>
+<rect x="352.0" y="98.4" width="20.3" height="234.7" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 64k-long: 166</title></rect>
+<rect x="373.3" y="104.8" width="20.3" height="228.2" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 64k-long: 161</title></rect>
+<text transform="translate(373.3,364) rotate(30)" font-size="11">W1 64k-long</text>
+<rect x="405.3" y="166.8" width="20.3" height="166.2" fill="#4e79a7"><title>fixed1m (r2, 12/06) W1 64k-r1m: 117</title></rect>
+<rect x="426.7" y="199.3" width="20.3" height="133.7" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W1 64k-r1m: 94.5</title></rect>
+<text transform="translate(426.7,364) rotate(30)" font-size="11">W1 64k-r1m</text>
+<rect x="458.7" y="270.3" width="20.3" height="62.8" fill="#4e79a7"><title>fixed1m (r2, 12/06) W3 A: 44.3</title></rect>
+<rect x="480.0" y="278.0" width="20.3" height="55.0" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W3 A: 38.9</title></rect>
+<text transform="translate(480.0,364) rotate(30)" font-size="11">W3 A</text>
+<rect x="512.0" y="332.7" width="20.3" height="0.5" fill="#4e79a7"><title>fixed1m (r2, 12/06) W3 D: 0.199</title></rect>
+<rect x="533.3" y="333.0" width="20.3" height="0.5" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W3 D: -0.0188</title></rect>
+<text transform="translate(533.3,364) rotate(30)" font-size="11">W3 D</text>
+<rect x="565.3" y="269.7" width="20.3" height="63.3" fill="#4e79a7"><title>fixed1m (r2, 12/06) W3 E: 44.8</title></rect>
+<rect x="586.7" y="272.1" width="20.3" height="60.9" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W3 E: 43</title></rect>
+<text transform="translate(586.7,364) rotate(30)" font-size="11">W3 E</text>
+<rect x="618.7" y="269.8" width="20.3" height="63.3" fill="#4e79a7"><title>fixed1m (r2, 12/06) W3 burst: 44.7</title></rect>
+<rect x="640.0" y="284.3" width="20.3" height="48.7" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W3 burst: 34.4</title></rect>
+<text transform="translate(640.0,364) rotate(30)" font-size="11">W3 burst</text>
+<rect x="672.0" y="307.1" width="20.3" height="25.9" fill="#4e79a7"><title>fixed1m (r2, 12/06) W5 p1000: 18.3</title></rect>
+<rect x="693.3" y="324.8" width="20.3" height="8.2" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W5 p1000: 5.82</title></rect>
+<text transform="translate(693.3,364) rotate(30)" font-size="11">W5 p1000</text>
+<text transform="translate(746.7,364) rotate(30)" font-size="11">W5 p1000-softdef</text>
+<rect x="778.7" y="332.7" width="20.3" height="0.5" fill="#4e79a7"><title>fixed1m (r2, 12/06) W6 cat-sort: 0.194</title></rect>
+<rect x="800.0" y="331.5" width="20.3" height="1.5" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W6 cat-sort: 1.09</title></rect>
+<text transform="translate(800.0,364) rotate(30)" font-size="11">W6 cat-sort</text>
+<rect x="832.0" y="333.0" width="20.3" height="0.8" fill="#4e79a7"><title>fixed1m (r2, 12/06) W6 tar-gzip: -0.535</title></rect>
+<rect x="853.3" y="333.0" width="20.3" height="0.5" fill="#f28e2b"><title>New G3-S1 (min2+idle, tonight) W6 tar-gzip: -0.139</title></rect>
+<text transform="translate(853.3,364) rotate(30)" font-size="11">W6 tar-gzip</text>
+<rect x="80" y="438" width="12" height="12" fill="#4e79a7"/>
+<text x="96" y="448">fixed1m (r2, 12/06)</text>
+<rect x="256.5" y="438" width="12" height="12" fill="#f28e2b"/>
+<text x="272.5" y="448">New G3-S1 (min2+idle, tonight)</text>
+</svg>

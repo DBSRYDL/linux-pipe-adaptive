@@ -20,3 +20,4 @@ mix-LEG2	1	06:00:40	06:02:41	121	0	gov=performance,no_turbo=1
 mix-NEW	1	06:02:44	06:04:45	121	0	gov=performance,no_turbo=1
 mix-NEWnoidle	1	06:04:49	06:06:49	120	0	gov=performance,no_turbo=1
 mix-NEW16	1	06:06:53	06:08:53	120	0	gov=performance,no_turbo=1
+bench-NEW-G3S1m2	1	06:08:57	06:33:58	1501	0	gov=performance,no_turbo=1
