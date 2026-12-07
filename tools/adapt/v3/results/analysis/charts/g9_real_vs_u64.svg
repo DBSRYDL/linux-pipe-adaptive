@@ -4,29 +4,38 @@
 <line x1="80" x2="880" y1="350.0" y2="350.0" stroke="#ddd"/>
 <text x="74" y="354.0" text-anchor="end">-2</text>
 <line x1="80" x2="880" y1="290.0" y2="290.0" stroke="#ddd"/>
-<text x="74" y="294.0" text-anchor="end">-1.592</text>
+<text x="74" y="294.0" text-anchor="end">-1.55</text>
 <line x1="80" x2="880" y1="230.0" y2="230.0" stroke="#ddd"/>
-<text x="74" y="234.0" text-anchor="end">-1.184</text>
+<text x="74" y="234.0" text-anchor="end">-1.1</text>
 <line x1="80" x2="880" y1="170.0" y2="170.0" stroke="#ddd"/>
-<text x="74" y="174.0" text-anchor="end">-0.776</text>
+<text x="74" y="174.0" text-anchor="end">-0.65</text>
 <line x1="80" x2="880" y1="110.0" y2="110.0" stroke="#ddd"/>
-<text x="74" y="114.0" text-anchor="end">-0.368</text>
+<text x="74" y="114.0" text-anchor="end">-0.2</text>
 <line x1="80" x2="880" y1="50.0" y2="50.0" stroke="#ddd"/>
-<text x="74" y="54.0" text-anchor="end">0.04</text>
-<line x1="80" x2="880" y1="55.9" y2="55.9" stroke="#333"/>
+<text x="74" y="54.0" text-anchor="end">0.25</text>
+<line x1="80" x2="880" y1="83.3" y2="83.3" stroke="#333"/>
 <text transform="translate(18,200.0) rotate(-90)" text-anchor="middle">% vs U64 (median)</text>
-<rect x="100.0" y="51.7" width="79.0" height="4.2" fill="#4e79a7"><title>G3-S1-m2 A1-L1P2: 0.0287</title></rect>
-<rect x="180.0" y="54.0" width="79.0" height="1.9" fill="#f28e2b"><title>G4-S1-m2 A1-L1P2: 0.013</title></rect>
-<text transform="translate(180.0,364) rotate(30)" font-size="11">A1-L1P2</text>
-<rect x="300.0" y="55.9" width="79.0" height="29.6" fill="#4e79a7"><title>G3-S1-m2 A2: -0.201</title></rect>
-<rect x="380.0" y="55.9" width="79.0" height="14.8" fill="#f28e2b"><title>G4-S1-m2 A2: -0.101</title></rect>
-<text transform="translate(380.0,364) rotate(30)" font-size="11">A2</text>
-<rect x="500.0" y="55.9" width="79.0" height="59.1" fill="#4e79a7"><title>G3-S1-m2 A3: -0.402</title></rect>
-<rect x="580.0" y="55.9" width="79.0" height="103.7" fill="#f28e2b"><title>G4-S1-m2 A3: -0.705</title></rect>
-<text transform="translate(580.0,364) rotate(30)" font-size="11">A3</text>
-<rect x="700.0" y="55.9" width="79.0" height="203.4" fill="#4e79a7"><title>G3-S1-m2 A4: -1.38</title></rect>
-<rect x="780.0" y="55.9" width="79.0" height="111.3" fill="#f28e2b"><title>G4-S1-m2 A4: -0.757</title></rect>
-<text transform="translate(780.0,364) rotate(30)" font-size="11">A4</text>
+<rect x="91.4" y="79.5" width="44.7" height="3.8" fill="#4e79a7"><title>G3-S1-m2 A1-L1P2: 0.0287</title></rect>
+<rect x="137.1" y="81.6" width="44.7" height="1.7" fill="#f28e2b"><title>G4-S1-m2 A1-L1P2: 0.013</title></rect>
+<text transform="translate(137.1,364) rotate(30)" font-size="11">A1-L1P2</text>
+<rect x="205.7" y="83.3" width="44.7" height="26.9" fill="#4e79a7"><title>G3-S1-m2 A2: -0.201</title></rect>
+<rect x="251.4" y="83.3" width="44.7" height="13.4" fill="#f28e2b"><title>G4-S1-m2 A2: -0.101</title></rect>
+<text transform="translate(251.4,364) rotate(30)" font-size="11">A2</text>
+<rect x="320.0" y="83.3" width="44.7" height="53.6" fill="#4e79a7"><title>G3-S1-m2 A3: -0.402</title></rect>
+<rect x="365.7" y="83.3" width="44.7" height="94.0" fill="#f28e2b"><title>G4-S1-m2 A3: -0.705</title></rect>
+<text transform="translate(365.7,364) rotate(30)" font-size="11">A3</text>
+<rect x="434.3" y="83.3" width="44.7" height="184.4" fill="#4e79a7"><title>G3-S1-m2 A4: -1.38</title></rect>
+<rect x="480.0" y="83.3" width="44.7" height="100.9" fill="#f28e2b"><title>G4-S1-m2 A4: -0.757</title></rect>
+<text transform="translate(480.0,364) rotate(30)" font-size="11">A4</text>
+<rect x="548.6" y="70.9" width="44.7" height="12.4" fill="#4e79a7"><title>G3-S1-m2 B1-L1P2: 0.0929</title></rect>
+<rect x="594.3" y="75.3" width="44.7" height="8.1" fill="#f28e2b"><title>G4-S1-m2 B1-L1P2: 0.0605</title></rect>
+<text transform="translate(594.3,364) rotate(30)" font-size="11">B1-L1P2</text>
+<rect x="662.9" y="83.3" width="44.7" height="88.2" fill="#4e79a7"><title>G3-S1-m2 B2: -0.662</title></rect>
+<rect x="708.6" y="83.3" width="44.7" height="117.4" fill="#f28e2b"><title>G4-S1-m2 B2: -0.88</title></rect>
+<text transform="translate(708.6,364) rotate(30)" font-size="11">B2</text>
+<rect x="777.1" y="83.3" width="44.7" height="10.8" fill="#4e79a7"><title>G3-S1-m2 B3: -0.0808</title></rect>
+<rect x="822.9" y="55.6" width="44.7" height="27.8" fill="#f28e2b"><title>G4-S1-m2 B3: 0.208</title></rect>
+<text transform="translate(822.9,364) rotate(30)" font-size="11">B3</text>
 <rect x="80" y="438" width="12" height="12" fill="#4e79a7"/>
 <text x="96" y="448">G3-S1-m2</text>
 <rect x="174.0" y="438" width="12" height="12" fill="#f28e2b"/>

@@ -57,3 +57,5 @@
 12/08 07:31:47 done realA-new rc=0 1441s
 12/08 07:31:53 start realB-orig attempt 1 (gov=performance,no_turbo=1): LAB=/home/leeyungyo/lpa-v3/real LPA_OLD=/home/leeyungyo/lpa-v3/realold LPA_ORDER=orig LPA_CFGS="U64" LPA_CELLS="B1-L1P2 B2 B3" bash /home/leeyungyo/다운로드/lpa-v2-c1.sh run-bg B v3o; ! grep -q 'REAL_RESULT: FAIL' /home/leeyungyo/lpa-v3/real/logs/run-B-v3o.log && grep -q 'REAL_RESULT: OK' /home/leeyungyo/lpa-v3/real/logs/run-B-v3o.log
 12/08 07:33:53 done realB-orig rc=0 120s
+12/08 07:33:57 start realB-new attempt 1 (gov=performance,no_turbo=1): LAB=/home/leeyungyo/lpa-v3/real LPA_OLD=/home/leeyungyo/lpa-v3/realold LPA_ORDER=ours LPA_CFGS="A64 G3-S1-m2 G4-S1-m2" LPA_CELLS="B1-L1P2 B2 B3" bash /home/leeyungyo/다운로드/lpa-v2-c1.sh run-bg B v3n; ! grep -q 'REAL_RESULT: FAIL' /home/leeyungyo/lpa-v3/real/logs/run-B-v3n.log && grep -q 'REAL_RESULT: OK' /home/leeyungyo/lpa-v3/real/logs/run-B-v3n.log
+12/08 07:38:57 done realB-new rc=0 300s
