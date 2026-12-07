@@ -1,6 +1,6 @@
-# v3 queue status (12/08 06:34:03)
+# v3 queue status (12/08 06:59:09)
 
-orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 359G | mem avail 4651 MB
+orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 359G | mem avail 4606 MB
 
 | id | state | note |
 |---|---|---|
@@ -25,7 +25,7 @@ orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 359G | mem 
 | mix-NEWnoidle | done | ok 120s gov=performance,no_turbo=1 |
 | mix-NEW16 | done | ok 120s gov=performance,no_turbo=1 |
 | bench-NEW-G3S1m2 | done | ok 1501s gov=performance,no_turbo=1 |
-| bench-LEG-G3S1 | pending |  |
+| bench-LEG-G3S1 | done | ok 1500s gov=performance,no_turbo=1 |
 | realA-orig | pending |  |
 | realA-new | pending |  |
 | realB-orig | pending |  |

@@ -211,6 +211,17 @@ Real programs (GNU tar 1.35, lz4 1.10, busybox) but the idle/low-load population
 
 Time change vs U64 (first boot): U64: H1 +0.0%, H2 +0.0%, LEG16: H1 -0.9%, H2 +0.8%, LEG2: H1 -4.5%, H2 -1.8%, NEW: H1 -3.9%, H2 -2.1%, NEWnoidle: H1 -5.4%, H2 -1.3%, NEW16: H1 -1.9%, H2 +0.8%
 
+## Real workloads (V2 runner, tonight; 2 warm-up + 10 measured unless noted)
+
+| cell | U64 ms | A64 ms | G3-S1-m2 ms | G4-S1-m2 ms | G3-S1-m2 vs U64 | G4-S1-m2 vs U64 |
+|---|---|---|---|---|---|---|
+| A1-L1P2 | 7317 (n=10) | n/a | n/a | n/a | n/a | n/a |
+| A2 | 4756 (n=10) | n/a | n/a | n/a | n/a | n/a |
+| A3 | 1858 (n=10) | n/a | n/a | n/a | n/a | n/a |
+| A4 | 1187 (n=10) | n/a | n/a | n/a | n/a | n/a |
+
+(median elapsed ms; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)
+
 ## W1-W6 regression (pipebench, reps 5 + warm-up 1)
 
 | workload | variant | pin | fixed64k (r2, 12/06) | fixed1m (r2, 12/06) | Legacy G3-S1 (min16, tonight) | New G3-S1 (min2+idle, tonight) |
