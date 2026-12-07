@@ -37,3 +37,5 @@
 12/08 05:56:28 done w9z-NEW16 rc=0 90s
 12/08 05:56:32 start mix-U64 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm-mixed.sh /home/leeyungyo/lpa-v3/kernels/bzImage-orig-6a0d8f94f U64 /home/leeyungyo/lpa-v3/results/mix-U64 "v3.reps=10 v3.prep=1" 4400
 12/08 05:58:32 done mix-U64 rc=0 120s
+12/08 05:58:36 start mix-LEG16 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm-mixed.sh /home/leeyungyo/lpa-v3/kernels/bzImage-legacy-2bdbf48ff LEG16 /home/leeyungyo/lpa-v3/results/mix-LEG16 "v3.reps=10 v3.prep=1" 4400
+12/08 06:00:36 done mix-LEG16 rc=0 120s

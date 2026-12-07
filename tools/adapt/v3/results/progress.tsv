@@ -15,3 +15,4 @@ w9z-LEG2	1	05:51:50	05:53:20	90	0	gov=performance,no_turbo=1
 w9z-NEWnoidle	1	05:53:24	05:54:54	90	0	gov=performance,no_turbo=1
 w9z-NEW16	1	05:54:58	05:56:28	90	0	gov=performance,no_turbo=1
 mix-U64	1	05:56:32	05:58:32	120	0	gov=performance,no_turbo=1
+mix-LEG16	1	05:58:36	06:00:36	120	0	gov=performance,no_turbo=1

@@ -6,6 +6,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 
 | run | status |
 |---|---|
+| mix-LEG16 | OK |
 | mix-U64 | OK |
 | safety-10-debug | OK |
 | safety-100-debug | OK |
@@ -195,9 +196,10 @@ Real programs (GNU tar 1.35, lz4 1.10, busybox) but the idle/low-load population
 
 | boot | cell | H1 ms | H2 ms | grows/rep | budget denials/rep | total slots end | integrity |
 |---|---|---|---|---|---|---|---|
+| mix-LEG16 | LEG16 | 4807 ± 88 (n=10) | 1960 ± 19 (n=10) | 1.0 | 62.2 | 6416 | ok |
 | mix-U64 | U64 | 4853 ± 71 (n=10) | 1944 ± 24 (n=10) | 0.0 | 0.0 | -1 | ok |
 
 ![Graph 9b: mixed real-program load](charts/g9_mix_vs_u64.svg)
 
-Time change vs U64 (first boot): U64: H1 +0.0%, H2 +0.0%
+Time change vs U64 (first boot): U64: H1 +0.0%, H2 +0.0%, LEG16: H1 -0.9%, H2 +0.8%
 
