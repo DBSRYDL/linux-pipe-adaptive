@@ -1,0 +1,30 @@
+START 12/08 08:48 A v3l ours 2bdbf48ff orig 6a0d8f94f reps 10 prep 2 order [ours] cells [A1-L1P2 A2 A3 A4] host-cpus 0,2,4,6 governor performance turbo off
+REAL: A ours kernel 2bdbf48ff, kvm, A-full, cfgs [G3-S1-m2], cells [A1-L1P2 A2 A3 A4], 40 rows expected
+BENCH_RESULT: OK (40 rows -> /home/leeyungyo/lpa-v3/real/results/v2-A-ours-2bdbf48ff-v3l.csv)
+REAL_RESULT: OK (40 rows, 무결성 48/48 -> /home/leeyungyo/lpa-v3/real/results/v2-A-ours-2bdbf48ff-v3l.csv)
+# A v3l
+- ours: boot_id 3ada6090-508c-424b-b6df-addd8b337b0e, kvm, v2-A-ours-2bdbf48ff-v3l.csv
+- 예약 slot: 원본은 대상 pipe 의 F_GETPIPE_SZ(getpipe_sz), 수정 커널은 시스템 전체 total_slots 의 증가분(약 10 ms 표본). 두 범위는 서로 비교하지 않는다.
+- 대기(ns): 수정 커널의 debugfs signal 전역 값의 실행 전후 차이. 원본과 수집이 꺼진 설정은 NA 또는 0.
+
+## A1-L1P2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| G3-S1-m2 | 10 | 7312 (7277-7329) | 10 | 122.7 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| G3-S1-m2 | 10 | 4779 (4722-4864) | 87 | 187.8 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A3
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| G3-S1-m2 | 10 | 1867 (1854-1903) | 24 | 480.6 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A4
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| G3-S1-m2 | 10 | 1203 (1170-1214) | 18 | 745.8 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+ALL DONE 12/08 08:56

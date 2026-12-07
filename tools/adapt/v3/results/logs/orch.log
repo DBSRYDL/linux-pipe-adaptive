@@ -83,3 +83,5 @@
 12/08 08:22:52 done mixrep-U64 rc=0 121s
 12/08 08:22:56 start bench-NEW-G4S1m2 attempt 1 (gov=performance,no_turbo=1): cd /home/leeyungyo/lpa-new && ADAPT_BUILD=/home/leeyungyo/lpa-new/.adapt-build/v3-perf bash tools/adapt/bench/run_bench.sh pair --grow 4 --shrink 1 --min-slots 2 --max-slots 256 --no-build --host-cpus 0,2,4,6 --tag v3 --reps 5 --warmup 1
 12/08 08:47:57 done bench-NEW-G4S1m2 rc=0 1501s
+12/08 08:48:03 start realA-leg2 attempt 1 (gov=performance,no_turbo=1): LAB=/home/leeyungyo/lpa-v3/real LPA_OLD=/home/leeyungyo/lpa-lab LPA_ORDER=ours LPA_CFGS="G3-S1-m2" LPA_CELLS="A1-L1P2 A2 A3 A4" bash /home/leeyungyo/다운로드/lpa-v2-c1.sh run-bg A v3l; ! grep -q 'REAL_RESULT: FAIL' /home/leeyungyo/lpa-v3/real/logs/run-A-v3l.log && grep -q 'REAL_RESULT: OK' /home/leeyungyo/lpa-v3/real/logs/run-A-v3l.log
+12/08 08:56:33 done realA-leg2 rc=0 510s
