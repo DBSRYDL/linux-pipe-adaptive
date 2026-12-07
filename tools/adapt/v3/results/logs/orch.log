@@ -49,3 +49,5 @@
 12/08 06:08:53 done mix-NEW16 rc=0 120s
 12/08 06:08:57 start bench-NEW-G3S1m2 attempt 1 (gov=performance,no_turbo=1): cd /home/leeyungyo/lpa-new && ADAPT_BUILD=/home/leeyungyo/lpa-new/.adapt-build/v3-perf bash tools/adapt/bench/run_bench.sh pair --grow 3 --shrink 1 --min-slots 2 --max-slots 256 --no-build --host-cpus 0,2,4,6 --tag v3 --reps 5 --warmup 1
 12/08 06:33:58 done bench-NEW-G3S1m2 rc=0 1501s
+12/08 06:34:04 start bench-LEG-G3S1 attempt 1 (gov=performance,no_turbo=1): cd /home/leeyungyo/linux-pipe-adaptive && ADAPT_BUILD=/home/leeyungyo/linux-pipe-adaptive/.adapt-build/bench-2bdbf48ff bash tools/adapt/bench/run_bench.sh pair --grow 3 --shrink 1 --no-build --host-cpus 0,2,4,6 --tag v3leg --reps 5 --warmup 1
+12/08 06:59:04 done bench-LEG-G3S1 rc=0 1500s
