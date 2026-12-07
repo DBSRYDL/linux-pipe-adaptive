@@ -1,0 +1,34 @@
+#!/bin/busybox sh
+# v3 guest: run /plan line by line. Lines: "sysctl NAME VALUE", "run ARGS"
+# (pbnew), "sh CMD" (busybox sh -c), "#..." comments.
+BB=/bin/busybox
+$BB mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sysfs /sys
+$BB mount -t debugfs debugfs /sys/kernel/debug
+$BB mount -t tmpfs -o size=75% tmpfs /tmp
+echo 5 >/proc/sys/kernel/printk
+echo "V3META guest_kernel=$($BB uname -r) boot_id=$($BB cat /proc/sys/kernel/random/boot_id)"
+echo "V3META cmdline=$($BB cat /proc/cmdline)"
+for f in /proc/sys/fs/pipe-*; do echo "V3META default.${f##*/}=$($BB cat $f | $BB tr '\t' ' ')"; done
+runs=0; failed=0
+while read -r verb rest; do
+    case "$verb" in
+    ''|'#'*) ;;
+    sysctl)
+        name=${rest%% *}
+        if [ -e /proc/sys/fs/$name ]; then
+            echo "${rest#* }" >/proc/sys/fs/$name 2>/dev/null || { echo "V3ERR sysctl $rest"; failed=$((failed+1)); }
+        fi ;;
+    run)
+        runs=$((runs+1))
+        /bin/pbnew $rest </dev/null || { echo "V3ERR run rc=$? $rest"; failed=$((failed+1)); } ;;
+    sh)
+        $BB sh -c "$rest" </dev/null || { echo "V3ERR sh rc=$? $rest"; failed=$((failed+1)); } ;;
+    *) echo "V3ERR unknown $verb"; failed=$((failed+1)) ;;
+    esac
+done </plan
+echo "V3_DONE runs=$runs failed=$failed"
+$BB sync; $BB sleep 1; $BB reboot -f
+while :; do $BB sleep 1; done

@@ -1,0 +1,7 @@
+# replicate U64
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label U64 --rep 1
+run w10 --idle-s 3 --burst-s 3 --label U64 --rep 1
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label U64 --rep 2
+run w10 --idle-s 3 --burst-s 3 --label U64 --rep 2
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label U64 --rep 3
+run w10 --idle-s 3 --burst-s 3 --label U64 --rep 3
