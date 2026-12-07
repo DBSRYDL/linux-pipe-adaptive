@@ -8,6 +8,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 |---|---|
 | safety-10-debug | OK |
 | safety-100-debug | OK |
+| syn-NEW | OK |
 
 ## Cells
 
@@ -24,6 +25,22 @@ Budget: `pipe-user-pages-soft` = slots of all test pipes at start + 64 slots hea
 
 | cell | busy_mbps | busy_mbps_2nd_half | busy_slots_end | busy_reach_max_ms | idle_slots_end | low_slots_end | low_lat_p99_us |
 |---|---|---|---|---|---|---|---|
+| NEW | 6552.1 ± 176.3 (n=5) | 6663.7 ± 243.7 (n=5) | 441.6 ± 102.2 (n=5) | 6736.7 ± 1746.5 (n=3) | 1000.0 ± 0.0 (n=5) | 2000.0 ± 0.0 (n=5) | 2.4 ± 0.5 (n=5) |
+| NEW-nobudget | 6430.2 ± 148.1 (n=2) | 6572.0 ± 73.3 (n=2) | 512.0 ± 0.0 (n=2) | 5100.0 ± 3677.0 (n=2) | 1000.0 ± 0.0 (n=2) | 2000.0 ± 0.0 (n=2) | 4.3 ± 1.1 (n=2) |
+
+![Graph 7: W9 busy throughput, same budget](charts/g7_w9_busy_throughput.svg)
+
+![Graph 4: busy-pipe capacity over time](charts/g4_w9_busy_slots.svg)
+
+![Graph 3a: idle-pipe capacity over time](charts/g3_w9_idle_slots.svg)
+
+![Graph 3b: low-load capacity over time](charts/g3_w9_low_slots.svg)
+
+![Graph 7b: busy throughput over time](charts/g7_w9_busy_mbps_tl.svg)
+
+![Graph 5: UID total reservation over time](charts/g5_w9_uid_total.svg)
+
+![Graph 6: budget return and grow timing (NEW)](charts/g6_w9_budget_NEW.svg)
 
 ### W9-H0: same, budget fully booked (headroom 0)
 
@@ -36,23 +53,29 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 
 | cell | busy_mbps | busy_mbps_2nd_half | busy_slots_end | busy_reach_max_ms | idle_slots_end | low_slots_end | low_lat_p99_us |
 |---|---|---|---|---|---|---|---|
+| NEW-W9b | 6325.4 ± 31.7 (n=3) | 6305.6 ± 60.5 (n=3) | 13541.3 ± 9.2 (n=3) | n/a | 900.0 ± 0.0 (n=3) | 900.0 ± 0.0 (n=3) | 3.4 ± 1.4 (n=3) |
+
+![Graph 8: reserved capacity vs throughput](charts/g8_tradeoff.svg)
 
 ## W7: shrink below 64 KiB under low load (256 B every 50 ms)
 
 | cell | slots_end | t_le32k_ms | t_le16k_ms | t_le8k_ms | lat_p50_us | lat_p99_us | msg_per_s |
 |---|---|---|---|---|---|---|---|
+| NEW | 4.0 ± 0.0 (n=3) | 1100.0 ± 0.0 (n=3) | 2100.0 ± 0.0 (n=3) | n/a | 93.7 ± 52.8 (n=3) | 219.6 ± 29.3 (n=3) | 19.9 ± 0.0 (n=3) |
+
+![Graph 3c: W7 capacity over time](charts/g3_w7_slots.svg)
 
 ## W8: idle pipe reclaim without further I/O
 
 | case | U64 | LEG16 | LEG2 | NEW | NEWnoidle | NEW16 |
 |---|---|---|---|---|---|---|
-| unused | n/a | n/a | n/a | n/a | n/a | n/a |
-| stop64 | n/a | n/a | n/a | n/a | n/a | n/a |
-| stopgrown | n/a | n/a | n/a | n/a | n/a | n/a |
-| lowfreq | n/a | n/a | n/a | n/a | n/a | n/a |
-| blkreader | n/a | n/a | n/a | n/a | n/a | n/a |
-| blkwriter | n/a | n/a | n/a | n/a | n/a | n/a |
-| data | n/a | n/a | n/a | n/a | n/a | n/a |
+| unused | n/a | n/a | n/a | 16→2 @1100ms; 16→2 @1200ms | n/a | n/a |
+| stop64 | n/a | n/a | n/a | 16→2 @1100ms; 16→2 @1200ms | n/a | n/a |
+| stopgrown | n/a | n/a | n/a | 32→2 @1100ms; 32→2 @1100ms | n/a | n/a |
+| lowfreq | n/a | n/a | n/a | 16→2 @1300ms; 16→2 @1100ms | n/a | n/a |
+| blkreader | n/a | n/a | n/a | 16→2 @1200ms; 16→2 @1300ms | n/a | n/a |
+| blkwriter | n/a | n/a | n/a | 16→16 @-1ms; 16→16 @-1ms | n/a | n/a |
+| data | n/a | n/a | n/a | 16→4 @1100ms data_ok=1; 16→4 @1200ms data_ok=1 | n/a | n/a |
 
 (slots at start → slots at end of 9 s, @ = first change seen by a 100 ms sampler, -1 = never)
 
@@ -60,6 +83,11 @@ Every pipe of the UID starts at 16 slots and the soft limit equals their sum, so
 
 | cell | slots_before | t_ge16_ms | t_ge256_ms | mbps_first100ms | mbps_first500ms | mbps_first1s | mbps_all | wlat_p99_us | wlat_max_us |
 |---|---|---|---|---|---|---|---|---|---|
+| NEW | 2.0 ± 0.0 (n=5) | 104.0 ± 8.9 (n=5) | 1160.5 ± 55.9 (n=2) | 253.8 ± 17.0 (n=5) | 1827.1 ± 125.1 (n=5) | 2554.7 ± 121.2 (n=5) | 3165.0 ± 89.6 (n=5) | 54.3 ± 4.0 (n=5) | 1718.7 ± 205.7 (n=5) |
+
+![W10 reactivation: capacity](charts/g_w10_slots.svg)
+
+![W10 reactivation: throughput](charts/g_w10_mbps.svg)
 
 ## W11: occupancy vs utilisation
 
@@ -67,21 +95,23 @@ hl = high throughput, low occupancy (512 B writes, fast reader); hh = high/high;
 
 | mode | U64 | LEG16 | LEG2 | NEW | NEWnoidle | NEW16 |
 |---|---|---|---|---|---|---|
-| hl | n/a | n/a | n/a | n/a | n/a | n/a |
-| hh | n/a | n/a | n/a | n/a | n/a | n/a |
-| ll | n/a | n/a | n/a | n/a | n/a | n/a |
-| lh | n/a | n/a | n/a | n/a | n/a | n/a |
+| hl | n/a | n/a | n/a | 327.5 MB/s, avg 16 slots, end 16 | n/a | n/a |
+| hh | n/a | n/a | n/a | 2091.1 MB/s, avg 16 slots, end 16 | n/a | n/a |
+| ll | n/a | n/a | n/a | 0.0 MB/s, avg 7 slots, end 4 | n/a | n/a |
+| lh | n/a | n/a | n/a | 0.2 MB/s, avg 16 slots, end 16 | n/a | n/a |
 
 ## W12: concurrency and lifetime
 
 | mode | U64 | LEG16 | LEG2 | NEW | NEWnoidle | NEW16 |
 |---|---|---|---|---|---|---|
-| churn | n/a | n/a | n/a | n/a | n/a | n/a |
-| uid | n/a | n/a | n/a | n/a | n/a | n/a |
-| resize | n/a | n/a | n/a | n/a | n/a | n/a |
+| churn | n/a | n/a | n/a | 123488 pipes/s (ok,ok) | n/a | n/a |
+| uid | n/a | n/a | n/a | ok,ok | n/a | n/a |
+| resize | n/a | n/a | n/a | ok,ok | n/a | n/a |
 
 ## Small messages (graph 10)
 
 | cell | msg | stream MB/s | ping-pong/s | RTT p50 us | RTT p99 us |
 |---|---|---|---|---|---|
+| NEW | 64 | 48.08 ± 0.18 (n=3) | 28269 ± 234 (n=3) | 34.90 | 43.07 |
+| NEW | 512 | 328.94 ± 15.83 (n=3) | 27983 ± 114 (n=3) | 35.24 | 43.21 |
 

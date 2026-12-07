@@ -21,6 +21,6 @@
 <text x="870.0" y="416" text-anchor="middle">4000</text>
 <text x="475.0" y="436" text-anchor="middle">total reserved slots of the UID at the end</text>
 <text transform="translate(18,225.0) rotate(-90)" text-anchor="middle">busy MB/s</text>
-<circle cx="750.9" cy="111.1" r="6" fill="#4e79a7"/>
-<text x="759.9" y="103.1">NEW</text>
+<circle cx="759.7" cy="113.3" r="6" fill="#4e79a7"/>
+<text x="768.7" y="105.3">NEW</text>
 </svg>
