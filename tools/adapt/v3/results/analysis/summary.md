@@ -12,6 +12,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 | mix-NEW16 | OK |
 | mix-NEWnoidle | OK |
 | mix-U64 | OK |
+| mixrep-LEG16 | OK |
 | mixrep-NEW | OK |
 | rep-LEG16 | OK |
 | rep-LEG2 | OK |
@@ -237,6 +238,7 @@ Real programs (GNU tar 1.35, lz4 1.10, busybox) but the idle/low-load population
 | mix-NEW16 | NEW16 | 4760 ± 34 (n=10) | 1960 ± 19 (n=10) | 1.0 | 61.8 | 6416 | ok |
 | mix-NEWnoidle | NEWnoidle | 4590 ± 23 (n=10) | 1919 ± 18 (n=10) | 8.0 | 0.0 | 5216 | ok |
 | mix-U64 | U64 | 4853 ± 71 (n=10) | 1944 ± 24 (n=10) | 0.0 | 0.0 | -1 | ok |
+| mixrep-LEG16 | LEG16 | 4788 ± 64 (n=10) | 1964 ± 15 (n=10) | 1.0 | 62.0 | 6416 | ok |
 | mixrep-NEW | NEW | 4663 ± 75 (n=10) | 1912 ± 18 (n=10) | 8.0 | 0.0 | 987 | ok |
 
 ![Graph 9b: mixed real-program load](charts/g9_mix_vs_u64.svg)

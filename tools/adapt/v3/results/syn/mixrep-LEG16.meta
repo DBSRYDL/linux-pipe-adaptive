@@ -1,0 +1,5 @@
+kernel=/home/leeyungyo/lpa-v3/kernels/bzImage-legacy-2bdbf48ff sha256=99461b1481c5eb80 cell=LEG16 extra=v3.reps=10 v3.prep=1
+initrd=/home/leeyungyo/lpa-v3/mixed-initrd.cpio.gz sig=f2f0ed1659564eed base_sha=75d1abee7653148d
+host_governor=performance host_no_turbo=1 host_cpus=0,2,4,6
+start=2026-12-08T08:18:47+09:00
+end=2026-12-08T08:20:40+09:00 secs=113 qemu_rc=0
