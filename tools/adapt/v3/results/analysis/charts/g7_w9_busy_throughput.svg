@@ -15,21 +15,26 @@
 <text x="74" y="54.0" text-anchor="end">8000</text>
 <line x1="80" x2="880" y1="350.0" y2="350.0" stroke="#333"/>
 <text transform="translate(18,200.0) rotate(-90)" text-anchor="middle">MB/s (2 busy pipes total)</text>
-<rect x="106.7" y="186.3" width="105.7" height="163.7" fill="#4e79a7"><title>whole run U64: 4.36e+03</title></rect>
-<line x1="160.0" x2="160.0" y1="167.4" y2="205.3" stroke="#222"/>
-<rect x="213.3" y="190.1" width="105.7" height="159.9" fill="#f28e2b"><title>2nd half U64: 4.26e+03</title></rect>
-<line x1="266.7" x2="266.7" y1="171.3" y2="209.0" stroke="#222"/>
-<text transform="translate(213.3,364) rotate(30)" font-size="11">U64</text>
-<rect x="373.3" y="115.7" width="105.7" height="234.3" fill="#4e79a7"><title>whole run LEG16: 6.25e+03</title></rect>
-<line x1="426.7" x2="426.7" y1="114.4" y2="117.0" stroke="#222"/>
-<rect x="480.0" y="114.6" width="105.7" height="235.4" fill="#f28e2b"><title>2nd half LEG16: 6.28e+03</title></rect>
-<line x1="533.3" x2="533.3" y1="113.5" y2="115.7" stroke="#222"/>
-<text transform="translate(480.0,364) rotate(30)" font-size="11">LEG16</text>
-<rect x="640.0" y="104.3" width="105.7" height="245.7" fill="#4e79a7"><title>whole run NEW: 6.55e+03</title></rect>
-<line x1="693.3" x2="693.3" y1="97.7" y2="110.9" stroke="#222"/>
-<rect x="746.7" y="100.1" width="105.7" height="249.9" fill="#f28e2b"><title>2nd half NEW: 6.66e+03</title></rect>
-<line x1="800.0" x2="800.0" y1="91.0" y2="109.3" stroke="#222"/>
-<text transform="translate(746.7,364) rotate(30)" font-size="11">NEW</text>
+<rect x="100.0" y="186.3" width="79.0" height="163.7" fill="#4e79a7"><title>whole run U64: 4.36e+03</title></rect>
+<line x1="140.0" x2="140.0" y1="167.4" y2="205.3" stroke="#222"/>
+<rect x="180.0" y="190.1" width="79.0" height="159.9" fill="#f28e2b"><title>2nd half U64: 4.26e+03</title></rect>
+<line x1="220.0" x2="220.0" y1="171.3" y2="209.0" stroke="#222"/>
+<text transform="translate(180.0,364) rotate(30)" font-size="11">U64</text>
+<rect x="300.0" y="115.7" width="79.0" height="234.3" fill="#4e79a7"><title>whole run LEG16: 6.25e+03</title></rect>
+<line x1="340.0" x2="340.0" y1="114.4" y2="117.0" stroke="#222"/>
+<rect x="380.0" y="114.6" width="79.0" height="235.4" fill="#f28e2b"><title>2nd half LEG16: 6.28e+03</title></rect>
+<line x1="420.0" x2="420.0" y1="113.5" y2="115.7" stroke="#222"/>
+<text transform="translate(380.0,364) rotate(30)" font-size="11">LEG16</text>
+<rect x="500.0" y="97.8" width="79.0" height="252.2" fill="#4e79a7"><title>whole run LEG2: 6.73e+03</title></rect>
+<line x1="540.0" x2="540.0" y1="95.8" y2="99.8" stroke="#222"/>
+<rect x="580.0" y="92.4" width="79.0" height="257.6" fill="#f28e2b"><title>2nd half LEG2: 6.87e+03</title></rect>
+<line x1="620.0" x2="620.0" y1="89.9" y2="95.0" stroke="#222"/>
+<text transform="translate(580.0,364) rotate(30)" font-size="11">LEG2</text>
+<rect x="700.0" y="104.3" width="79.0" height="245.7" fill="#4e79a7"><title>whole run NEW: 6.55e+03</title></rect>
+<line x1="740.0" x2="740.0" y1="97.7" y2="110.9" stroke="#222"/>
+<rect x="780.0" y="100.1" width="79.0" height="249.9" fill="#f28e2b"><title>2nd half NEW: 6.66e+03</title></rect>
+<line x1="820.0" x2="820.0" y1="91.0" y2="109.3" stroke="#222"/>
+<text transform="translate(780.0,364) rotate(30)" font-size="11">NEW</text>
 <rect x="80" y="438" width="12" height="12" fill="#4e79a7"/>
 <text x="96" y="448">whole run</text>
 <rect x="181.5" y="438" width="12" height="12" fill="#f28e2b"/>
