@@ -6,6 +6,7 @@ All values come from result files under `~/lpa-v3`. n = number of measured repet
 
 | run | status |
 |---|---|
+| mix-U64 | OK |
 | safety-10-debug | OK |
 | safety-100-debug | OK |
 | syn-LEG16 | OK |
@@ -187,4 +188,16 @@ hl = high throughput, low occupancy (512 B writes, fast reader); hh = high/high;
 | NEW16 | 512 | 329.59 ± 5.36 (n=3) | 28164 ± 123 (n=3) | 35.05 | 43.65 |
 
 ![Graph 10: small-message overhead](charts/g10_small_messages.svg)
+
+## Group D: controlled mix of real programs under one UID budget
+
+Real programs (GNU tar 1.35, lz4 1.10, busybox) but the idle/low-load population is constructed: 300 `sleep | cat` idle pipelines and 100 `tail -f | grep` log followers fed every 100 ms. This is a controlled mixed workload, not a recorded production trace. Budget = 16 x (pipelines) + headroom (0 unless the boot meta says otherwise). H1 = tar|lz4 of the Linux 5.4 tree, H2 = lz4 -dc|tar -x, run together.
+
+| boot | cell | H1 ms | H2 ms | grows/rep | budget denials/rep | total slots end | integrity |
+|---|---|---|---|---|---|---|---|
+| mix-U64 | U64 | 4853 ± 71 (n=10) | 1944 ± 24 (n=10) | 0.0 | 0.0 | -1 | ok |
+
+![Graph 9b: mixed real-program load](charts/g9_mix_vs_u64.svg)
+
+Time change vs U64 (first boot): U64: H1 +0.0%, H2 +0.0%
 

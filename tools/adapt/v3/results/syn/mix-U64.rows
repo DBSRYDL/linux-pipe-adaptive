@@ -1,0 +1,12 @@
+V3ROW w=MIX label=U64 rep=1 phase=P h1_ms=5334 h2_ms=2850 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=2 phase=M h1_ms=4764 h2_ms=1989 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=3 phase=M h1_ms=4802 h2_ms=1957 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=4 phase=M h1_ms=4813 h2_ms=1972 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=5 phase=M h1_ms=4945 h2_ms=1918 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=6 phase=M h1_ms=4862 h2_ms=1935 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=7 phase=M h1_ms=4891 h2_ms=1931 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=8 phase=M h1_ms=4950 h2_ms=1938 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=9 phase=M h1_ms=4912 h2_ms=1957 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=10 phase=M h1_ms=4750 h2_ms=1916 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=U64 rep=11 phase=M h1_ms=4841 h2_ms=1928 h1_exit=0 h2_exit=0 grow=0 denied_budget=0 grow_retry_ok=0 total_slots_end=-1 uid_bufs_end=-1 idle_reclaim=-1 nidle=300 nlow=100 soft=6432
+V3ROW w=MIXVERIFY label=U64 tar_sha=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476 roundtrip_sha=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476 extracted_sha=421956b1c7b513210262a35e3d1a632587bb91ee326df4f460010287ec6060d3 integrity=ok
