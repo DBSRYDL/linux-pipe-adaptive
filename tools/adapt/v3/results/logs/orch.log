@@ -21,3 +21,5 @@
 12/08 05:10:22 done syn-NEWnoidle rc=0 2641s
 12/08 05:10:28 start syn-NEW16 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/syn-NEW16.plan /home/leeyungyo/lpa-v3/results/syn-NEW16 9200
 12/08 05:46:29 done syn-NEW16 rc=0 2161s
+12/08 05:46:34 start syn-NEW-redo attempt 1 (gov=performance,no_turbo=1): if grep -aq elapsed_ms /home/leeyungyo/lpa-v3/results/syn-NEW.console.log; then echo already-fixed; exit 0; fi; mkdir -p /home/leeyungyo/lpa-v3/results/_pbnew-v1 && mv /home/leeyungyo/lpa-v3/results/syn-NEW.* /home/leeyungyo/lpa-v3/results/_pbnew-v1/ && bash /home/leeyungyo/lpa-new/tools/adapt/v3/runvm.sh /home/leeyungyo/lpa-v3/kernels/bzImage-new-f6f0f4aba /home/leeyungyo/lpa-v3/plans/syn-NEW.plan /home/leeyungyo/lpa-v3/results/syn-NEW 9200
+12/08 05:47:04 done syn-NEW-redo rc=0 30s
