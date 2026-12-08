@@ -1,0 +1,58 @@
+REAL_ORDER rep=1 order= C2:A64 C2:A1M C2:G3-S1 C2:G4-S1
+REAL_ORDER rep=2 order= C2:A1M C2:G3-S1 C2:G4-S1 C2:A64
+REAL_ORDER rep=3 order= C2:G3-S1 C2:G4-S1 C2:A64 C2:A1M
+REAL_ORDER rep=4 order= C2:G4-S1 C2:A64 C2:A1M C2:G3-S1
+REAL_ORDER rep=5 order= C2:A64 C2:A1M C2:G3-S1 C2:G4-S1
+REAL_ORDER rep=6 order= C2:A1M C2:G3-S1 C2:G4-S1 C2:A64
+REAL_ORDER rep=7 order= C2:G3-S1 C2:G4-S1 C2:A64 C2:A1M
+REAL_ORDER rep=8 order= C2:G4-S1 C2:A64 C2:A1M C2:G3-S1
+REAL_ORDER rep=9 order= C2:A64 C2:A1M C2:G3-S1 C2:G4-S1
+REAL_ORDER rep=10 order= C2:A1M C2:G3-S1 C2:G4-S1 C2:A64
+REAL_VERIFY phase=P cell=C2 config=A64 rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=P cell=C2 config=A1M rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=P cell=C2 config=G3-S1 rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=249163 empty_wait_ns=27414786729 records=502947
+REAL_VERIFY phase=P cell=C2 config=G4-S1 rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27409799918 records=502947
+REAL_VERIFY phase=P cell=C2 config=A64 rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=P cell=C2 config=A1M rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=P cell=C2 config=G3-S1 rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=70343 empty_wait_ns=27600477978 records=502947
+REAL_VERIFY phase=P cell=C2 config=G4-S1 rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27401945718 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27384452306 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=1 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=64044 empty_wait_ns=27782443656 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=61582 empty_wait_ns=28262783394 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27618265258 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=2 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=3 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27851809595 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=3 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=53869 empty_wait_ns=27370919433 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=3 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=3 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=4 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=71356 empty_wait_ns=27976421818 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=4 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=4 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=4 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27554711995 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=5 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=5 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=5 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=22061 empty_wait_ns=27600769105 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=5 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=41898 empty_wait_ns=27614240237 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=6 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=6 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27516623514 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=6 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=57609 empty_wait_ns=27556265849 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=6 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=7 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=319394 empty_wait_ns=27449479889 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=7 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=27624422673 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=7 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=7 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=8 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=56185 empty_wait_ns=27444655093 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=8 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=8 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=8 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=90395 empty_wait_ns=27451707560 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=9 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=9 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=9 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=93065 empty_wait_ns=27494612017 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=9 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=77917 empty_wait_ns=27427193695 records=502947
+REAL_VERIFY phase=M cell=C2 config=A1M rep=10 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947
+REAL_VERIFY phase=M cell=C2 config=G3-S1 rep=10 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=247249 empty_wait_ns=27407341398 records=502947
+REAL_VERIFY phase=M cell=C2 config=G4-S1 rep=10 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=171166 empty_wait_ns=27400412743 records=502947
+REAL_VERIFY phase=M cell=C2 config=A64 rep=10 status=ok out_bytes=40405075 stderr_bytes=599 full_wait_ns=0 empty_wait_ns=0 records=502947

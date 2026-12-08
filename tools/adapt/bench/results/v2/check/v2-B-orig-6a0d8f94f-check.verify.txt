@@ -1,0 +1,17 @@
+REAL_ORDER rep=1 order= B1-L1P2:U64 B1-L1P2:U1M B3:U1M B3:U64 B1-L6P1:U64 B1-L6P1:U1M B2:U1M B2:U64
+REAL_VERIFY phase=P cell=B1-L1P2 config=U64 rep=1 status=ok out_bytes=4257459 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=P cell=B1-L1P2 config=U1M rep=1 status=ok out_bytes=4257459 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=P cell=B1-L6P1 config=U64 rep=1 status=ok out_bytes=3790338 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=P cell=B1-L6P1 config=U1M rep=1 status=ok out_bytes=3790338 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=P cell=B2 config=U64 rep=1 status=ok out_bytes=5567883 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=P cell=B2 config=U1M rep=1 status=ok out_bytes=5567883 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=P cell=B3 config=U64 rep=1 status=ok out_bytes=11497472 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA files=2
+REAL_VERIFY phase=P cell=B3 config=U1M rep=1 status=ok out_bytes=11497472 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA files=2
+REAL_VERIFY phase=M cell=B1-L1P2 config=U64 rep=1 status=ok out_bytes=4257459 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=M cell=B1-L1P2 config=U1M rep=1 status=ok out_bytes=4257459 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=M cell=B3 config=U1M rep=1 status=ok out_bytes=11497472 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA files=2
+REAL_VERIFY phase=M cell=B3 config=U64 rep=1 status=ok out_bytes=11497472 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA files=2
+REAL_VERIFY phase=M cell=B1-L6P1 config=U64 rep=1 status=ok out_bytes=3790338 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=M cell=B1-L6P1 config=U1M rep=1 status=ok out_bytes=3790338 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=M cell=B2 config=U1M rep=1 status=ok out_bytes=5567883 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 
+REAL_VERIFY phase=M cell=B2 config=U64 rep=1 status=ok out_bytes=5567883 stderr_bytes=0 full_wait_ns=NA empty_wait_ns=NA 

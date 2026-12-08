@@ -1,0 +1,55 @@
+# accel=kvm
+# boot_id=1972b165-4582-4170-8e9b-15a1b256e366
+# cells=C2
+# clocksource=kvm-clock
+# configs=A64 A1M G3-S1 G4-S1
+# date_utc=20261207T100711Z
+# default.pipe-adaptive=0
+# default.pipe-adaptive-debug=0
+# default.pipe-adaptive-grow=0
+# default.pipe-adaptive-max-slots=256
+# default.pipe-adaptive-min-slots=2
+# default.pipe-adaptive-params=0 0 0 0
+# default.pipe-adaptive-shrink=0
+# default.pipe-adaptive-window-ms=100
+# default.pipe-max-size=1048576
+# default.pipe-user-pages-hard=0
+# default.pipe-user-pages-soft=16384
+# fastq_bytes=5109416
+# fastq_reads=10000 pairs
+# group=C2
+# guest=4G smp 4,sockets=4,cores=1,threads=1
+# guest_cpu_use=producer 0 (C2: 0-1), consumer 1 (L1P2: 1-2, C2: 2), pipebench 3
+# guest_cpus=4
+# guest_kernel=5.4.214+
+# guest_mem_kb=4044688
+# host_cpu=12th Gen Intel(R) Core(TM) i5-1240P
+# host_cpus=0,2,4,6
+# host_governor=performance
+# host_turbo=off
+# hypervisor=KVM
+# initramfs=C2-small e0ddc3f8e95dc870ce42fb2185e8914118a79c19d1fc326bce9e14983d624f08
+# kernel_commit=2bdbf48ff
+# kernel_kind=ours
+# kernel_sha256=99461b1481c5eb80bc90966ae73269bbe217f7bf732f728954a7ec4cec078e3b
+# kernel_source_commit=2bdbf48ff
+# mem_available_end_kb=3671276
+# mmi_bytes=310780231
+# prep_runs=1
+# qemu=QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+# reps=1
+# sam_multiset_sha256_host=49314085af9d954490a5f9a6cd5bdb28bc0dceaf254d2fda0ab6a3b83852006a
+# schedule_lines=8
+# seed=7
+# tag=check
+# tmp_df=tmpfs 2022344 0 2022344 0% /tmp
+# tools_commit=ff40c98bd
+# vcpu_pinning=qemu process taskset only, no 1:1 vcpu pinning
+# version.minimap2=2.27-r1193
+# version.samtools=samtools 1.22.1
+# workloads=v2-C2
+config,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,ebusy,denied,decide,resize_ns,elapsed_ms,bytes,reserved_end_slots,reserved_src,write_ms,busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,idle_changes,idle_full_waits,timeline
+A64,C2,C2,none,1,1.68,0.00,0.00,16.0,16,0,0,0,0,0,0,2895.3,5109416,16,total_slots,0.0,,0.0,0,0,,,,,,,
+A1M,C2,C2,none,1,1.69,0.00,0.00,256.0,256,0,0,0,0,0,0,2891.5,5109416,256,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1,C2,C2,none,1,1.68,0.00,0.00,16.0,16,0,0,0,0,1,0,2902.9,5109416,16,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1,C2,C2,none,1,1.68,0.00,0.00,16.0,16,0,0,0,0,1,0,2898.9,5109416,16,total_slots,0.0,,0.0,0,0,,,,,,,
