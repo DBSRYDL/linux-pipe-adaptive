@@ -1,0 +1,67 @@
+# accel=kvm
+# boot_id=f3adfdc3-e400-4c0b-b02d-9c6ba026a24f
+# cells=C1
+# clocksource=kvm-clock
+# configs=U64 U1M
+# date_utc=20261208T061325Z
+# default.pipe-max-size=1048576
+# default.pipe-user-pages-hard=0
+# default.pipe-user-pages-soft=16384
+# group=C1
+# guest=4G smp 4,sockets=4,cores=1,threads=1
+# guest_cpu_use=producer 0 (C2: 0-1), consumer 1 (L1P2: 1-2, C2: 2), pipebench 3, C1 postgres server 2
+# guest_cpus=4
+# guest_kernel=5.4.214+
+# guest_mem_kb=4042548
+# host_cpu=12th Gen Intel(R) Core(TM) i5-1240P
+# host_cpus=0,2,4,6
+# host_governor=performance
+# host_turbo=off
+# hypervisor=KVM
+# initramfs=C1-full 181895867193990a723270bb0c09f0cfbf12d3eae6b221201b89d657c8ddf579
+# kernel_commit=6a0d8f94f
+# kernel_kind=orig
+# kernel_sha256=a41b5cf6e30d681548056016e760d3b565120b9be97d4e4c2eba66ef1446117e
+# kernel_source_commit=6a0d8f94f
+# mem_available_end_kb=3441780
+# pg_database_size=164837055
+# pg_rows=1000000 100 10 0
+# pg_scale=10
+# pgdata_kb=326284
+# prep_runs=2
+# qemu=QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+# reps=10
+# schedule_lines=24
+# seed=202
+# sql_stream_bytes=95992937
+# sql_stream_sha256_without_restrict=b2fdeb5299df0d7648513249f06bac67fb31142c021dd2af4474dee0b5127ba7
+# table_sha256=accounts=ae5ba8727a1e11639784604893c07f381893a1b5a285b9a632a25db94e0ca88f tellers=a41701be462725b395ada5832ed9456107bde621b9a78fc4111665c52683ae6d branches=a26f5a407cbb5455bb77583fd6d8bb1056b10a2c630c5b6c293c7b06c1e57cb0 history=0
+# tag=v3o
+# tmp_df=tmpfs 2021276 0 2021276 0% /tmp
+# tools_commit=ff40c98bd
+# vcpu_pinning=qemu process taskset only, no 1:1 vcpu pinning
+# version.pg_dump=pg_dump (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+# version.pigz=pigz 2.8
+# version.postgres=postgres (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+# workloads=v2-C1
+config,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,ebusy,denied,decide,resize_ns,elapsed_ms,bytes,reserved_end_slots,reserved_src,write_ms,busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,idle_changes,idle_full_waits,timeline
+U64,C1,C1,none,1,170.94,0.00,0.00,16.0,16,0,0,0,0,0,0,535.6,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,154.22,0.00,0.00,256.0,256,0,0,0,0,0,0,593.6,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,156.90,0.00,0.00,256.0,256,0,0,0,0,0,0,583.5,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,156.97,0.00,0.00,16.0,16,0,0,0,0,0,0,583.2,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,157.10,0.00,0.00,16.0,16,0,0,0,0,0,0,582.7,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,155.88,0.00,0.00,256.0,256,0,0,0,0,0,0,587.3,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,155.83,0.00,0.00,256.0,256,0,0,0,0,0,0,587.5,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,158.26,0.00,0.00,16.0,16,0,0,0,0,0,0,578.5,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,158.85,0.00,0.00,16.0,16,0,0,0,0,0,0,576.3,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,154.93,0.00,0.00,256.0,256,0,0,0,0,0,0,590.9,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,154.21,0.00,0.00,256.0,256,0,0,0,0,0,0,593.6,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,157.34,0.00,0.00,16.0,16,0,0,0,0,0,0,581.8,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,158.85,0.00,0.00,16.0,16,0,0,0,0,0,0,576.3,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,156.48,0.00,0.00,256.0,256,0,0,0,0,0,0,585.0,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,154.40,0.00,0.00,256.0,256,0,0,0,0,0,0,592.9,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,160.23,0.00,0.00,16.0,16,0,0,0,0,0,0,571.3,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,155.11,0.00,0.00,16.0,16,0,0,0,0,0,0,590.2,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,156.67,0.00,0.00,256.0,256,0,0,0,0,0,0,584.3,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,C1,C1,none,1,156.62,0.00,0.00,256.0,256,0,0,0,0,0,0,584.5,95992937,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U64,C1,C1,none,1,158.53,0.00,0.00,16.0,16,0,0,0,0,0,0,577.5,95992937,16,getpipe_sz,0.0,,0.0,0,0,,,,,,,
