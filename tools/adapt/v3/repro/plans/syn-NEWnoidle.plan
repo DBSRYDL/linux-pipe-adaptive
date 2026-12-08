@@ -1,0 +1,65 @@
+# cell NEWnoidle kernel new
+sysctl pipe-adaptive 0
+sysctl pipe-adaptive-max-slots 256
+sysctl pipe-adaptive-min-slots 2
+sysctl pipe-adaptive-window-ms 100
+sysctl pipe-adaptive-params 0 0 0 0
+sysctl pipe-adaptive-grow 3
+sysctl pipe-adaptive-shrink 1
+sysctl pipe-adaptive-debug 0
+sysctl pipe-adaptive-idle-ms 0
+sysctl pipe-adaptive 1
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEWnoidle --rep 1
+run w10 --idle-s 3 --burst-s 3 --label NEWnoidle --rep 1
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEWnoidle --rep 2
+run w10 --idle-s 3 --burst-s 3 --label NEWnoidle --rep 2
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEWnoidle --rep 3
+run w10 --idle-s 3 --burst-s 3 --label NEWnoidle --rep 3
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEWnoidle --rep 4
+run w10 --idle-s 3 --burst-s 3 --label NEWnoidle --rep 4
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEWnoidle --rep 5
+run w10 --idle-s 3 --burst-s 3 --label NEWnoidle --rep 5
+run w9 --idle 450 --low 450 --busy 100 --dur 15 --low-ms 50 --headroom 256 --label NEWnoidle-W9b --rep 1
+run w7 --dur 10 --period-ms 50 --msg 256 --label NEWnoidle --rep 1
+run w11 --mode hl --dur 5 --label NEWnoidle --rep 1
+run w11 --mode hh --dur 5 --label NEWnoidle --rep 1
+run w11 --mode ll --dur 5 --label NEWnoidle --rep 1
+run w11 --mode lh --dur 5 --label NEWnoidle --rep 1
+run small --msg 64 --dur 3 --label NEWnoidle --rep 1
+run small --msg 512 --dur 3 --label NEWnoidle --rep 1
+run w9 --idle 450 --low 450 --busy 100 --dur 15 --low-ms 50 --headroom 256 --label NEWnoidle-W9b --rep 2
+run w7 --dur 10 --period-ms 50 --msg 256 --label NEWnoidle --rep 2
+run w11 --mode hl --dur 5 --label NEWnoidle --rep 2
+run w11 --mode hh --dur 5 --label NEWnoidle --rep 2
+run w11 --mode ll --dur 5 --label NEWnoidle --rep 2
+run w11 --mode lh --dur 5 --label NEWnoidle --rep 2
+run small --msg 64 --dur 3 --label NEWnoidle --rep 2
+run small --msg 512 --dur 3 --label NEWnoidle --rep 2
+run w9 --idle 450 --low 450 --busy 100 --dur 15 --low-ms 50 --headroom 256 --label NEWnoidle-W9b --rep 3
+run w7 --dur 10 --period-ms 50 --msg 256 --label NEWnoidle --rep 3
+run w11 --mode hl --dur 5 --label NEWnoidle --rep 3
+run w11 --mode hh --dur 5 --label NEWnoidle --rep 3
+run w11 --mode ll --dur 5 --label NEWnoidle --rep 3
+run w11 --mode lh --dur 5 --label NEWnoidle --rep 3
+run small --msg 64 --dur 3 --label NEWnoidle --rep 3
+run small --msg 512 --dur 3 --label NEWnoidle --rep 3
+run w8 --case unused --dur 9 --label NEWnoidle --rep 1
+run w8 --case stop64 --dur 9 --label NEWnoidle --rep 1
+run w8 --case stopgrown --dur 9 --label NEWnoidle --rep 1
+run w8 --case lowfreq --dur 9 --label NEWnoidle --rep 1
+run w8 --case blkreader --dur 9 --label NEWnoidle --rep 1
+run w8 --case blkwriter --dur 9 --label NEWnoidle --rep 1
+run w8 --case data --dur 9 --label NEWnoidle --rep 1
+run w12 --mode churn --dur 5 --label NEWnoidle --rep 1
+run w12 --mode uid --dur 5 --label NEWnoidle --rep 1
+run w12 --mode resize --dur 5 --label NEWnoidle --rep 1
+run w8 --case unused --dur 9 --label NEWnoidle --rep 2
+run w8 --case stop64 --dur 9 --label NEWnoidle --rep 2
+run w8 --case stopgrown --dur 9 --label NEWnoidle --rep 2
+run w8 --case lowfreq --dur 9 --label NEWnoidle --rep 2
+run w8 --case blkreader --dur 9 --label NEWnoidle --rep 2
+run w8 --case blkwriter --dur 9 --label NEWnoidle --rep 2
+run w8 --case data --dur 9 --label NEWnoidle --rep 2
+run w12 --mode churn --dur 5 --label NEWnoidle --rep 2
+run w12 --mode uid --dur 5 --label NEWnoidle --rep 2
+run w12 --mode resize --dur 5 --label NEWnoidle --rep 2

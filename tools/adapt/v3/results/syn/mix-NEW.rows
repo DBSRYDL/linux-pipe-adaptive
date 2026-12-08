@@ -1,0 +1,12 @@
+V3ROW w=MIX label=NEW rep=1 phase=P h1_ms=4805 h2_ms=2856 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=1004 uid_bufs_end=1004 idle_reclaim=306 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=2 phase=M h1_ms=4727 h2_ms=1905 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=996 uid_bufs_end=996 idle_reclaim=310 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=3 phase=M h1_ms=4694 h2_ms=1914 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=996 uid_bufs_end=996 idle_reclaim=310 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=4 phase=M h1_ms=4653 h2_ms=1918 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=992 uid_bufs_end=992 idle_reclaim=312 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=5 phase=M h1_ms=4596 h2_ms=1919 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=986 uid_bufs_end=986 idle_reclaim=315 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=6 phase=M h1_ms=4575 h2_ms=1914 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=986 uid_bufs_end=986 idle_reclaim=315 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=7 phase=M h1_ms=4702 h2_ms=1897 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=954 uid_bufs_end=954 idle_reclaim=331 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=8 phase=M h1_ms=4575 h2_ms=1903 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=950 uid_bufs_end=950 idle_reclaim=333 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=9 phase=M h1_ms=4674 h2_ms=1888 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=950 uid_bufs_end=950 idle_reclaim=333 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=10 phase=M h1_ms=4713 h2_ms=1900 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=948 uid_bufs_end=948 idle_reclaim=334 nidle=300 nlow=100 soft=6432
+V3ROW w=MIX label=NEW rep=11 phase=M h1_ms=4727 h2_ms=1881 h1_exit=0 h2_exit=0 grow=8 denied_budget=0 grow_retry_ok=0 total_slots_end=918 uid_bufs_end=918 idle_reclaim=349 nidle=300 nlow=100 soft=6432
+V3ROW w=MIXVERIFY label=NEW tar_sha=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476 roundtrip_sha=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476 extracted_sha=421956b1c7b513210262a35e3d1a632587bb91ee326df4f460010287ec6060d3 integrity=ok

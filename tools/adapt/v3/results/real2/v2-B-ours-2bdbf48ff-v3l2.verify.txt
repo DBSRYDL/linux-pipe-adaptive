@@ -1,0 +1,82 @@
+REAL_ORDER rep=1 order= B3:G3-S1-m2 B3:G3-S1 B2:G3-S1 B2:G3-S1-m2 B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1
+REAL_ORDER rep=2 order= B3:G3-S1 B3:G3-S1-m2 B2:G3-S1-m2 B2:G3-S1 B1-L1P2:G3-S1 B1-L1P2:G3-S1-m2
+REAL_ORDER rep=3 order= B3:G3-S1-m2 B3:G3-S1 B2:G3-S1 B2:G3-S1-m2 B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1
+REAL_ORDER rep=4 order= B1-L1P2:G3-S1 B1-L1P2:G3-S1-m2 B3:G3-S1-m2 B3:G3-S1 B2:G3-S1 B2:G3-S1-m2
+REAL_ORDER rep=5 order= B2:G3-S1-m2 B2:G3-S1 B3:G3-S1 B3:G3-S1-m2 B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1
+REAL_ORDER rep=6 order= B2:G3-S1 B2:G3-S1-m2 B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1 B3:G3-S1 B3:G3-S1-m2
+REAL_ORDER rep=7 order= B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1 B2:G3-S1 B2:G3-S1-m2 B3:G3-S1-m2 B3:G3-S1
+REAL_ORDER rep=8 order= B2:G3-S1 B2:G3-S1-m2 B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1 B3:G3-S1 B3:G3-S1-m2
+REAL_ORDER rep=9 order= B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1 B3:G3-S1 B3:G3-S1-m2 B2:G3-S1-m2 B2:G3-S1
+REAL_ORDER rep=10 order= B3:G3-S1 B3:G3-S1-m2 B1-L1P2:G3-S1-m2 B1-L1P2:G3-S1 B2:G3-S1 B2:G3-S1-m2
+REAL_VERIFY phase=P cell=B1-L1P2 config=G3-S1-m2 rep=1 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2201086810 empty_wait_ns=10603201 
+REAL_VERIFY phase=P cell=B1-L1P2 config=G3-S1 rep=1 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2201049136 empty_wait_ns=12144389 
+REAL_VERIFY phase=P cell=B2 config=G3-S1-m2 rep=1 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=944534599 empty_wait_ns=237635773 
+REAL_VERIFY phase=P cell=B2 config=G3-S1 rep=1 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=926109461 empty_wait_ns=216341564 
+REAL_VERIFY phase=P cell=B3 config=G3-S1-m2 rep=1 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=200398752 empty_wait_ns=220042052 files=12
+REAL_VERIFY phase=P cell=B3 config=G3-S1 rep=1 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188869931 empty_wait_ns=232424176 files=12
+REAL_VERIFY phase=P cell=B1-L1P2 config=G3-S1-m2 rep=2 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2198350817 empty_wait_ns=16720939 
+REAL_VERIFY phase=P cell=B1-L1P2 config=G3-S1 rep=2 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2197382819 empty_wait_ns=23245158 
+REAL_VERIFY phase=P cell=B2 config=G3-S1-m2 rep=2 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=920426260 empty_wait_ns=207804680 
+REAL_VERIFY phase=P cell=B2 config=G3-S1 rep=2 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=934695209 empty_wait_ns=232428492 
+REAL_VERIFY phase=P cell=B3 config=G3-S1-m2 rep=2 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188591089 empty_wait_ns=233133674 files=12
+REAL_VERIFY phase=P cell=B3 config=G3-S1 rep=2 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=189955210 empty_wait_ns=235469932 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=1 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190406399 empty_wait_ns=233204656 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=1 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=189426756 empty_wait_ns=231410590 files=12
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=1 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=931028731 empty_wait_ns=211343533 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=1 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=935539365 empty_wait_ns=230357391 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=1 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2187788414 empty_wait_ns=15468812 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=1 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2188233065 empty_wait_ns=11669185 
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=2 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=189373703 empty_wait_ns=238583243 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=2 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=187469419 empty_wait_ns=237760643 files=12
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=2 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=918862106 empty_wait_ns=212621492 
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=2 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=922944635 empty_wait_ns=216168223 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=2 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2198860194 empty_wait_ns=11845106 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=2 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2200562209 empty_wait_ns=22251417 
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=3 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190602892 empty_wait_ns=240177917 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=3 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190278183 empty_wait_ns=237008421 files=12
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=3 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=930455258 empty_wait_ns=193861819 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=3 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=929552371 empty_wait_ns=206096264 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=3 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2198255501 empty_wait_ns=9165930 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=3 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2196191612 empty_wait_ns=9658011 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=4 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2203424582 empty_wait_ns=18881184 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=4 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2195946244 empty_wait_ns=12260398 
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=4 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188070324 empty_wait_ns=237748566 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=4 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=189443295 empty_wait_ns=232416177 files=12
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=4 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=922695065 empty_wait_ns=250977397 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=4 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=926233080 empty_wait_ns=195512305 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=5 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=931744071 empty_wait_ns=247409420 
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=5 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=924864401 empty_wait_ns=177460241 
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=5 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190017090 empty_wait_ns=238083535 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=5 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=191211902 empty_wait_ns=236737316 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=5 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2205527005 empty_wait_ns=17442841 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=5 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2195558362 empty_wait_ns=18639687 
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=6 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=925718629 empty_wait_ns=239002298 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=6 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=930530029 empty_wait_ns=199668706 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=6 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2198341058 empty_wait_ns=14063120 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=6 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2200842508 empty_wait_ns=10518318 
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=6 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188411804 empty_wait_ns=242652454 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=6 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=187563584 empty_wait_ns=233519131 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=7 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2200760150 empty_wait_ns=18734244 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=7 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2204913648 empty_wait_ns=11128065 
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=7 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=928756080 empty_wait_ns=225863468 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=7 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=925678859 empty_wait_ns=215881118 
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=7 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188910971 empty_wait_ns=243147164 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=7 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188787416 empty_wait_ns=234302157 files=12
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=8 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=935271957 empty_wait_ns=233568762 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=8 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=925372072 empty_wait_ns=222720509 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=8 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2189834853 empty_wait_ns=20189333 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=8 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2193816288 empty_wait_ns=12736152 
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=8 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=187826236 empty_wait_ns=231080423 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=8 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188702961 empty_wait_ns=234147549 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=9 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2206843177 empty_wait_ns=16274224 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=9 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2202107812 empty_wait_ns=12653863 
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=9 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190819662 empty_wait_ns=234115753 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=9 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=188783185 empty_wait_ns=231579987 files=12
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=9 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=924992632 empty_wait_ns=202407566 
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=9 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=936508567 empty_wait_ns=228860917 
+REAL_VERIFY phase=M cell=B3 config=G3-S1 rep=10 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190968432 empty_wait_ns=232391263 files=12
+REAL_VERIFY phase=M cell=B3 config=G3-S1-m2 rep=10 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=190186655 empty_wait_ns=232205637 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1-m2 rep=10 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2201578895 empty_wait_ns=14999524 
+REAL_VERIFY phase=M cell=B1-L1P2 config=G3-S1 rep=10 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=2196357265 empty_wait_ns=14741264 
+REAL_VERIFY phase=M cell=B2 config=G3-S1 rep=10 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=923365512 empty_wait_ns=210087253 
+REAL_VERIFY phase=M cell=B2 config=G3-S1-m2 rep=10 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=925688487 empty_wait_ns=208552502 

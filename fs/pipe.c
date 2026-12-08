@@ -795,6 +795,7 @@ struct pipe_inode_info *alloc_pipe_info(void)
 		mutex_init(&pipe->mutex);
 		pipe_adapt_init(pipe);
 		pipe_adapt_slots_add(pipe_bufs);
+		pipe_adapt_register(pipe);
 		return pipe;
 	}
 
@@ -810,6 +811,8 @@ void free_pipe_info(struct pipe_inode_info *pipe)
 {
 	int i;
 
+	/* v3: off the reclaim list first; waits for a running scan. */
+	pipe_adapt_unregister(pipe);
 	pipe_adapt_release(pipe);	/* before buffers is dropped (#2) */
 	pipe_adapt_slots_add(-(long)pipe->buffers);
 	(void) account_pipe_buffers(pipe->user, pipe->buffers, 0);

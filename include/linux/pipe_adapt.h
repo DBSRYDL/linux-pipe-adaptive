@@ -167,6 +167,17 @@ struct pipe_adapt_state {
 	struct pa_policy_state pol;
 	unsigned long t_last_decide;
 	bool user_set;
+	/*
+	 * v3 idle reclaim (P0): @reclaim_node links the pipe on the global
+	 * pipe list that the reclaim worker walks (under pa_pipes_lock, never
+	 * under pipe->mutex). @reclaimed_from is the size before the last idle
+	 * reclaim (0 = none); the next grow request jumps back to it
+	 * (reactivation, P1). @grow_denied: the last grow request was refused
+	 * for the UID budget; the next successful grow counts as a retry.
+	 */
+	struct list_head reclaim_node;
+	unsigned int reclaimed_from;
+	bool grow_denied;
 #ifdef PIPE_ADAPT_SELFTEST
 	atomic_t test_alloc_flags;
 	struct completion test_alloc_resume;
@@ -174,6 +185,9 @@ struct pipe_adapt_state {
 };
 
 void pipe_adapt_init(struct pipe_inode_info *p);	/* no lock needed */
+/* v3: put on / take off the reclaim list; may sleep, no pipe lock held. */
+void pipe_adapt_register(struct pipe_inode_info *p);
+void pipe_adapt_unregister(struct pipe_inode_info *p);
 
 void __pipe_adapt_record(struct pipe_inode_info *p, enum pipe_adapt_event ev,
 			 u64 val);
@@ -296,6 +310,7 @@ struct pipe_adapt_config {
 	unsigned int grow, shrink;
 	unsigned int debug;
 	int params[PA_NR_PARAMS];
+	unsigned int idle_ms;	/* v3: idle reclaim after this many ms, 0 = off */
 };
 
 void pipe_adapt_get_config(struct pipe_adapt_config *config);

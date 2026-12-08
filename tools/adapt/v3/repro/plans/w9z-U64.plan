@@ -1,0 +1,6 @@
+# W9 headroom 0, cell U64 kernel orig
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 0 --label U64-H0 --rep 1
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 0 --label U64-H0 --rep 2
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 0 --label U64-H0 --rep 3
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 0 --label U64-H0 --rep 4
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 0 --label U64-H0 --rep 5

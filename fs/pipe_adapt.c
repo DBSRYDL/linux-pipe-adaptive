@@ -21,6 +21,9 @@
 #include <linux/string.h>
 #include <linux/sysctl.h>
 #include <linux/timekeeping.h>
+#include <linux/cred.h>
+#include <linux/list.h>
+#include <linux/workqueue.h>
 
 static atomic64_t pa_grow_count;
 static atomic64_t pa_shrink_count;
@@ -34,6 +37,15 @@ static atomic64_t pa_decide_count;
 static atomic64_t pa_total_slots;
 static atomic64_t pa_peak_total_slots;
 static atomic64_t pa_resize_ns_total;
+/* v3 counters */
+static atomic64_t pa_idle_reclaim_count;	/* idle reclaims that shrank */
+static atomic64_t pa_idle_reclaim_slots;	/* slots returned by them */
+static atomic64_t pa_idle_scan_count;
+static atomic64_t pa_idle_scan_ns;
+static atomic64_t pa_idle_skip_busy;		/* trylock failed */
+static atomic64_t pa_grow_retry_ok;		/* grow after a budget denial */
+static atomic64_t pa_reactivate_count;		/* grow that jumped back */
+static atomic64_t pa_nr_pipes;
 
 static void pa_deny(atomic64_t *reason)
 {
@@ -70,6 +82,7 @@ static struct pipe_adapt_config pipe_adapt_config = {
 	.min_slots = PIPE_ADAPT_MIN_SLOTS,
 	.max_slots = (1U << 20) >> PAGE_SHIFT,
 	.window_ms = 100,
+	.idle_ms = 1000,
 };
 static DEFINE_SPINLOCK(pipe_adapt_config_lock);
 
@@ -246,8 +259,8 @@ bool pipe_adapt_allowed(struct pipe_inode_info *pipe, unsigned int requested)
  * Returns 0 on success/defer; -EINVAL, -EPERM, -EBUSY or -ENOMEM on failure.
  * Do not propagate optimization failures as read/write errors.
  */
-int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
-			     unsigned int requested)
+static int pa_resize_locked_inner(struct pipe_inode_info *pipe,
+				  unsigned int requested)
 {
 	enum pa_defer_reason reason;
 	unsigned int target, old_slots = pipe->buffers;
@@ -303,6 +316,132 @@ DEFINE_STATIC_KEY_FALSE(pipe_adapt_key);
  */
 static unsigned long pa_enabled_at;
 
+/*
+ * v3 idle reclaim (P0 items 3-5, 7).
+ *
+ * The I/O-driven policy only decides at the end of a read or write, so a
+ * pipe that stops moving data keeps its capacity, and its UID budget, for
+ * ever. A delayed work walks every pipe, and shrinks one that has moved no
+ * data for idle_ms to max(min_slots, occupied slots rounded up to a power
+ * of two), through the same constrained, accounted path as the policy
+ * (pipe_adapt_resize_locked()), so the UID budget is returned at once.
+ *
+ * Lifetime: a pipe is on pa_pipes from alloc_pipe_info() until the start of
+ * free_pipe_info(); both take pa_pipes_lock, and the worker holds it for
+ * the whole walk, so a pipe it looks at cannot be freed under it. The
+ * worker only trylocks pipe->mutex, so it never waits for a pipe and adds
+ * no lock order against it; a busy pipe is not idle and is skipped.
+ */
+static LIST_HEAD(pa_pipes);
+static DEFINE_MUTEX(pa_pipes_lock);
+
+static void pa_reclaim_work_fn(struct work_struct *work);
+static DECLARE_DELAYED_WORK(pa_reclaim_work, pa_reclaim_work_fn);
+
+void pipe_adapt_register(struct pipe_inode_info *p)
+{
+	mutex_lock(&pa_pipes_lock);
+	list_add_tail(&p->adapt.reclaim_node, &pa_pipes);
+	mutex_unlock(&pa_pipes_lock);
+	atomic64_inc(&pa_nr_pipes);
+}
+
+void pipe_adapt_unregister(struct pipe_inode_info *p)
+{
+	mutex_lock(&pa_pipes_lock);
+	list_del_init(&p->adapt.reclaim_node);
+	mutex_unlock(&pa_pipes_lock);
+	atomic64_dec(&pa_nr_pipes);
+}
+
+static void pa_reclaim_kick(const struct pipe_adapt_config *c)
+{
+	unsigned int period;
+
+	if (!c->enabled || !c->idle_ms)
+		return;
+	period = clamp(c->idle_ms / 4, 10U, 1000U);
+	queue_delayed_work(system_unbound_wq, &pa_reclaim_work,
+			   msecs_to_jiffies(period));
+}
+
+/* Last time the pipe moved data, or was created, or adaptive was enabled. */
+static unsigned long pa_last_activity(const struct pipe_inode_info *p)
+{
+	const struct pipe_adapt_stats *st = &p->adapt.st;
+	unsigned long t = st->t_created, on = READ_ONCE(pa_enabled_at);
+
+	if (st->last_active && time_after(st->last_active, t))
+		t = st->last_active;
+	if (time_after(on, t))
+		t = on;
+	return t;
+}
+
+static void pa_reclaim_one(struct pipe_inode_info *p,
+			   const struct pipe_adapt_config *c,
+			   unsigned long idle_j)
+{
+	unsigned int cur = p->buffers, target;
+
+	lockdep_assert_held(&p->mutex);
+	if (p->adapt.user_set || cur <= c->min_slots)
+		return;
+	/*
+	 * No files: the per-task internal pipe of splice_direct_to_actor()
+	 * (sendfile, copy_file_range fallback). It is filled and drained
+	 * without pipe->mutex, so the trylock above does not exclude a
+	 * transfer in progress, and its last activity is never updated.
+	 * Resizing it under a running do_splice_to() corrupts the pipe
+	 * iterator (seen as an RCU stall in shmem_file_read_iter).
+	 */
+	if (!p->files)
+		return;
+	/* a writer asleep on a full pipe: the pipe is in use, not idle */
+	if (p->waiting_writers)
+		return;
+	if (!time_after_eq(jiffies, pa_last_activity(p) + idle_j))
+		return;
+	target = max(c->min_slots, roundup_pow_of_two(max(p->nrbufs, 1U)));
+	if (target >= cur)
+		return;
+	if (!pa_resize_locked_inner(p, target) && p->buffers < cur) {
+		p->adapt.reclaimed_from = cur;
+		atomic64_inc(&pa_idle_reclaim_count);
+		atomic64_add(cur - p->buffers, &pa_idle_reclaim_slots);
+	}
+}
+
+static void pa_reclaim_work_fn(struct work_struct *work)
+{
+	struct pipe_adapt_config c;
+	struct pipe_inode_info *p;
+	unsigned long idle_j;
+	u64 t0;
+
+	pipe_adapt_get_config(&c);
+	if (!c.enabled || !c.idle_ms)
+		return;
+	idle_j = msecs_to_jiffies(c.idle_ms);
+	t0 = ktime_get_ns();
+	mutex_lock(&pa_pipes_lock);
+	list_for_each_entry(p, &pa_pipes, adapt.reclaim_node) {
+		if (READ_ONCE(p->buffers) <= c.min_slots)
+			continue;
+		if (!mutex_trylock(&p->mutex)) {
+			atomic64_inc(&pa_idle_skip_busy);
+			continue;
+		}
+		pa_reclaim_one(p, &c, idle_j);
+		mutex_unlock(&p->mutex);
+	}
+	mutex_unlock(&pa_pipes_lock);
+	atomic64_inc(&pa_idle_scan_count);
+	atomic64_add(ktime_get_ns() - t0, &pa_idle_scan_ns);
+	pipe_adapt_get_config(&c);	/* may have changed during the walk */
+	pa_reclaim_kick(&c);
+}
+
 #ifdef CONFIG_SYSCTL
 static DEFINE_MUTEX(pipe_adapt_sysctl_mutex);
 
@@ -328,7 +467,7 @@ static bool pipe_adapt_config_valid(const struct pipe_adapt_config *config)
 			return false;
 	return config->enabled <= 1 && config->window_ms >= 1 &&
 		config->window_ms <= 60000 &&
-		config->min_slots >= 1 &&
+		config->min_slots >= 1 && config->idle_ms <= 600000 &&
 		config->max_slots <= PIPE_ADAPT_MAX_SLOTS &&
 		config->min_slots <= config->max_slots &&
 		is_power_of_2(config->min_slots) &&
@@ -360,6 +499,8 @@ static int pipe_adapt_sysctl(struct ctl_table *table, int write,
 		field = &next.grow;
 	else if (table->data == &pipe_adapt_config.debug)
 		field = &next.debug;
+	else if (table->data == &pipe_adapt_config.idle_ms)
+		field = &next.idle_ms;
 	else
 		field = &next.shrink;
 
@@ -398,6 +539,7 @@ static int pipe_adapt_sysctl(struct ctl_table *table, int write,
 		static_branch_enable(&pipe_adapt_key);
 	else if (!next.enabled && was_enabled)
 		static_branch_disable(&pipe_adapt_key);
+	pa_reclaim_kick(&next);
 out:
 	mutex_unlock(&pipe_adapt_sysctl_mutex);
 	return ret;
@@ -483,6 +625,13 @@ static struct ctl_table pipe_adapt_sysctls[] = {
 		.procname = "pipe-adaptive-debug",
 		.data = &pipe_adapt_config.debug,
 		.maxlen = sizeof(pipe_adapt_config.debug),
+		.mode = 0644,
+		.proc_handler = pipe_adapt_sysctl,
+	},
+	{
+		.procname = "pipe-adaptive-idle-ms",
+		.data = &pipe_adapt_config.idle_ms,
+		.maxlen = sizeof(pipe_adapt_config.idle_ms),
 		.mode = 0644,
 		.proc_handler = pipe_adapt_sysctl,
 	},
@@ -1073,12 +1222,45 @@ static void pa_tick(struct pipe_inode_info *p)
 	p->adapt.st.occ_max = p->nrbufs;
 	atomic64_inc(&pa_decide_count);
 	if (target != cur) {
-		allowed = pipe_adapt_allowed(p, target);
+		unsigned int want = target;
+		bool jump = false;
+
+		/* v3 reactivation: a pipe shrunk while idle grows straight back */
+		if (target > cur && p->adapt.reclaimed_from > target &&
+		    pa_budget_available(p, p->adapt.reclaimed_from)) {
+			want = p->adapt.reclaimed_from;
+			jump = true;
+		}
+		allowed = pipe_adapt_allowed(p, want);
+		if (!allowed && jump) {
+			want = target;
+			jump = false;
+			allowed = pipe_adapt_allowed(p, target);
+		}
+		if (!allowed && target > cur &&
+		    !pa_budget_available(p, target))
+			p->adapt.grow_denied = true;
 		if (allowed)
-			pipe_adapt_resize_locked(p, target);
+			pa_resize_locked_inner(p, want);
+		if (p->buffers > cur) {
+			if (p->adapt.grow_denied) {
+				atomic64_inc(&pa_grow_retry_ok);
+				p->adapt.grow_denied = false;
+			}
+			if (jump)
+				atomic64_inc(&pa_reactivate_count);
+			if (p->buffers >= p->adapt.reclaimed_from)
+				p->adapt.reclaimed_from = 0;
+		}
 	}
 	if (config.debug == 2)
 		pa_trace_window(p, &d, cur, target, allowed);
+}
+
+int pipe_adapt_resize_locked(struct pipe_inode_info *pipe,
+			     unsigned int requested)
+{
+	return pa_resize_locked_inner(pipe, requested);
 }
 
 void __pipe_adapt_tick(struct pipe_inode_info *p)
@@ -1095,6 +1277,14 @@ static int pa_counter_get(void *data, u64 *value)
 	return 0;
 }
 DEFINE_DEBUGFS_ATTRIBUTE(pa_counter_fops, pa_counter_get, NULL, "%llu\n");
+
+/* v3: reserved slots of the reading process's UID (budget in use). */
+static int pa_uid_bufs_get(void *data, u64 *value)
+{
+	*value = atomic_long_read(&current_user()->pipe_bufs);
+	return 0;
+}
+DEFINE_DEBUGFS_ATTRIBUTE(pa_uid_bufs_fops, pa_uid_bufs_get, NULL, "%llu\n");
 
 static void __init pa_counter(const char *name, struct dentry *dir,
 			      atomic64_t *counter)
@@ -1150,6 +1340,16 @@ static int __init pipe_adapt_init_interfaces(void)
 	pa_counter("total_slots", dir, &pa_total_slots);
 	pa_counter("peak_total_slots", dir, &pa_peak_total_slots);
 	pa_counter("resize_ns_total", dir, &pa_resize_ns_total);
+	pa_counter("idle_reclaim_count", dir, &pa_idle_reclaim_count);
+	pa_counter("idle_reclaim_slots", dir, &pa_idle_reclaim_slots);
+	pa_counter("idle_scan_count", dir, &pa_idle_scan_count);
+	pa_counter("idle_scan_ns", dir, &pa_idle_scan_ns);
+	pa_counter("idle_skip_busy", dir, &pa_idle_skip_busy);
+	pa_counter("grow_retry_ok", dir, &pa_grow_retry_ok);
+	pa_counter("reactivate_count", dir, &pa_reactivate_count);
+	pa_counter("nr_pipes", dir, &pa_nr_pipes);
+	debugfs_create_file_unsafe("uid_pipe_bufs", 0444, dir, NULL,
+				   &pa_uid_bufs_fops);
 
 	/* [1] dump format and per-cpu signal totals */
 	debugfs_create_file("dump_columns", 0444, dir, NULL,

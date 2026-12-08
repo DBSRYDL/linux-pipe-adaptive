@@ -1,0 +1,6 @@
+START 12/08 09:35 A v3n2 ours f6f0f4aba orig 6a0d8f94f reps 10 prep 2 order [ours] cells [A1-L1P2 A2 A3 A4] host-cpus 0,2,4,6 governor performance turbo off
+REAL: A ours kernel f6f0f4aba, kvm, A-full, cfgs [G3-S1-m2 G4-S1-m2], cells [A1-L1P2 A2 A3 A4], 80 rows expected
+BENCH_RESULT: FAIL (BENCH_DONE missing: the guest did not finish)
+REAL_RESULT: FAIL (/home/leeyungyo/lpa-v3/real2/logs/v2-A-ours-f6f0f4aba-v3n2-20261208T003520Z.log)
+결과 CSV 가 없습니다: /home/leeyungyo/lpa-v3/real2/results/v2-A-*-v3n2*.csv
+ALL DONE 12/08 13:21

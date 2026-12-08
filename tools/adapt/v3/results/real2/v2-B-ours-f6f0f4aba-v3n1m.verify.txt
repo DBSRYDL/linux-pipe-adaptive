@@ -1,0 +1,46 @@
+REAL_ORDER rep=1 order= B3:A1M B2:A1M B1-L1P2:A1M
+REAL_ORDER rep=2 order= B3:A1M B2:A1M B1-L1P2:A1M
+REAL_ORDER rep=3 order= B3:A1M B2:A1M B1-L1P2:A1M
+REAL_ORDER rep=4 order= B1-L1P2:A1M B3:A1M B2:A1M
+REAL_ORDER rep=5 order= B2:A1M B3:A1M B1-L1P2:A1M
+REAL_ORDER rep=6 order= B2:A1M B1-L1P2:A1M B3:A1M
+REAL_ORDER rep=7 order= B1-L1P2:A1M B2:A1M B3:A1M
+REAL_ORDER rep=8 order= B2:A1M B1-L1P2:A1M B3:A1M
+REAL_ORDER rep=9 order= B1-L1P2:A1M B3:A1M B2:A1M
+REAL_ORDER rep=10 order= B3:A1M B1-L1P2:A1M B2:A1M
+REAL_VERIFY phase=P cell=B1-L1P2 config=A1M rep=1 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=P cell=B2 config=A1M rep=1 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=P cell=B3 config=A1M rep=1 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=P cell=B1-L1P2 config=A1M rep=2 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=P cell=B2 config=A1M rep=2 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=P cell=B3 config=A1M rep=2 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B3 config=A1M rep=1 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B2 config=A1M rep=1 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=1 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=2 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B2 config=A1M rep=2 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=2 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=3 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B2 config=A1M rep=3 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=3 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=4 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=4 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B2 config=A1M rep=4 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B2 config=A1M rep=5 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=5 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=5 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B2 config=A1M rep=6 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=6 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=6 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=7 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B2 config=A1M rep=7 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=7 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B2 config=A1M rep=8 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=8 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=8 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=9 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=9 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B2 config=A1M rep=9 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B3 config=A1M rep=10 status=ok out_bytes=210821120 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 files=12
+REAL_VERIFY phase=M cell=B1-L1P2 config=A1M rep=10 status=ok out_bytes=76964752 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 
+REAL_VERIFY phase=M cell=B2 config=A1M rep=10 status=ok out_bytes=100629532 stderr_bytes=0 full_wait_ns=0 empty_wait_ns=0 

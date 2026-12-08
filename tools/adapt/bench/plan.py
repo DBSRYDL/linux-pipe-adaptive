@@ -228,7 +228,7 @@ def parser():
     p.add_argument('preset', choices=['baseline', 'pair', 'smoke'])
     p.add_argument('--grow', type=int, choices=range(1, 6))
     p.add_argument('--shrink', type=int, choices=range(1, 4), default=1)
-    slots = [1 << n for n in range(4, 9)]
+    slots = [1 << n for n in range(1, 9)]
     p.add_argument('--min-slots', type=int, choices=slots,
                    help=f'pair: smallest pipe, default {MIN_SLOTS}')
     p.add_argument('--max-slots', type=int, choices=slots,

@@ -1,0 +1,30 @@
+START 12/08 06:59 A v3o ours f6f0f4aba orig 6a0d8f94f reps 10 prep 2 order [orig] cells [A1-L1P2 A2 A3 A4] host-cpus 0,2,4,6 governor performance turbo off
+REAL: A orig kernel 6a0d8f94f, kvm, A-full, cfgs [U64], cells [A1-L1P2 A2 A3 A4], 40 rows expected
+BENCH_RESULT: OK (40 rows -> /home/leeyungyo/lpa-v3/real/results/v2-A-orig-6a0d8f94f-v3o.csv)
+REAL_RESULT: OK (40 rows, 무결성 48/48 -> /home/leeyungyo/lpa-v3/real/results/v2-A-orig-6a0d8f94f-v3o.csv)
+# A v3o
+- orig: boot_id 38b52c85-e9b0-40a6-b51b-8cac35fa2f4e, kvm, v2-A-orig-6a0d8f94f-v3o.csv
+- 예약 slot: 원본은 대상 pipe 의 F_GETPIPE_SZ(getpipe_sz), 수정 커널은 시스템 전체 total_slots 의 증가분(약 10 ms 표본). 두 범위는 서로 비교하지 않는다.
+- 대기(ns): 수정 커널의 debugfs signal 전역 값의 실행 전후 차이. 원본과 수집이 꺼진 설정은 NA 또는 0.
+
+## A1-L1P2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U64 | 10 | 7317 (7297-7331) | 13 | 122.6 | 100.0% | +0.0% | 16.0 | 16 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+## A2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U64 | 10 | 4756 (4714-4806) | 52 | 188.7 | 100.0% | +0.0% | 16.0 | 16 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+## A3
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U64 | 10 | 1858 (1852-1879) | 10 | 482.8 | 100.0% | +0.0% | 16.0 | 16 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+## A4
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U64 | 10 | 1187 (1162-1211) | 32 | 755.9 | 100.0% | +0.0% | 16.0 | 16 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+ALL DONE 12/08 07:07

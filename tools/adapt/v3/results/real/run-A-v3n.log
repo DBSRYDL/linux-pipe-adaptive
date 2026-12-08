@@ -1,0 +1,38 @@
+START 12/08 07:07 A v3n ours f6f0f4aba orig 6a0d8f94f reps 10 prep 2 order [ours] cells [A1-L1P2 A2 A3 A4] host-cpus 0,2,4,6 governor performance turbo off
+REAL: A ours kernel f6f0f4aba, kvm, A-full, cfgs [A64 G3-S1-m2 G4-S1-m2], cells [A1-L1P2 A2 A3 A4], 120 rows expected
+BENCH_RESULT: OK (120 rows -> /home/leeyungyo/lpa-v3/real/results/v2-A-ours-f6f0f4aba-v3n.csv)
+REAL_RESULT: OK (120 rows, 무결성 144/144 -> /home/leeyungyo/lpa-v3/real/results/v2-A-ours-f6f0f4aba-v3n.csv)
+# A v3n
+- ours: boot_id 0109defe-94f5-43df-8404-4b30968a0276, kvm, v2-A-ours-f6f0f4aba-v3n.csv
+- 예약 slot: 원본은 대상 pipe 의 F_GETPIPE_SZ(getpipe_sz), 수정 커널은 시스템 전체 total_slots 의 증가분(약 10 ms 표본). 두 범위는 서로 비교하지 않는다.
+- 대기(ns): 수정 커널의 debugfs signal 전역 값의 실행 전후 차이. 원본과 수집이 꺼진 설정은 NA 또는 0.
+
+## A1-L1P2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A64 | 10 | 7313 (7297-7340) | 18 | 122.7 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G3-S1-m2 | 10 | 7315 (7302-7332) | 7 | 122.7 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G4-S1-m2 | 10 | 7316 (7297-7332) | 13 | 122.6 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A64 | 10 | 4787 (4720-4919) | 105 | 187.4 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G3-S1-m2 | 10 | 4765 (4719-4852) | 38 | 188.3 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G4-S1-m2 | 10 | 4760 (4724-4827) | 13 | 188.5 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A3
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A64 | 10 | 1884 (1865-1902) | 19 | 476.3 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G3-S1-m2 | 10 | 1866 (1859-1957) | 6 | 480.9 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G4-S1-m2 | 10 | 1872 (1856-1888) | 5 | 479.4 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A4
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A64 | 10 | 1181 (1160-1217) | 17 | 759.7 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G3-S1-m2 | 10 | 1204 (1162-1237) | 7 | 745.4 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+| G4-S1-m2 | 10 | 1196 (1170-1216) | 26 | 750.2 | - | - | 16.0 | 16 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+ALL DONE 12/08 07:31

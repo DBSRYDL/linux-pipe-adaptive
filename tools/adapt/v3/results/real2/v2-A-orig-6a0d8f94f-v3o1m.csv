@@ -1,0 +1,89 @@
+# accel=kvm
+# archive_bytes=282549092
+# archive_stream_bytes=940820480
+# archive_stream_sha256=53e4f3889b568e2f050ac133a9216e544bede93ccf6ac4a95ce91faecc848da0
+# boot_id=a182001e-f505-494f-8778-a42c4bfafc71
+# cells=A1-L1P2 A2 A3 A4
+# clocksource=kvm-clock
+# configs=U1M
+# data_files=65708
+# date_utc=20261208T051917Z
+# default.pipe-max-size=1048576
+# default.pipe-user-pages-hard=0
+# default.pipe-user-pages-soft=16384
+# extract_tar=GNU tar 1.35 built from 4d62ff37342ec7aed748535323930c7cf94acf71c3591882b26a7ea50f3edc16 tar-1.35.tar.xz (ftp.gnu.org), configure --disable-nls --without-selinux --without-posix-acls --without-xattrs CFLAGS=-O2 -std=gnu17, gcc (Ubuntu 11.5.0-11ubuntu2) 11.5.0
+# group=A
+# guest=4G smp 4,sockets=4,cores=1,threads=1
+# guest_cpu_use=producer 0 (C2: 0-1), consumer 1 (L1P2: 1-2, C2: 2), pipebench 3, C1 postgres server 2
+# guest_cpus=4
+# guest_kernel=5.4.214+
+# guest_mem_kb=4044688
+# host_cpu=12th Gen Intel(R) Core(TM) i5-1240P
+# host_cpus=0,2,4,6
+# host_governor=performance
+# host_turbo=off
+# hypervisor=KVM
+# initramfs=A-full a3da42e70f105728ab87ed28b127f90a907c431fbed8d4cd5b1f0c341ce89ce3
+# kernel_commit=6a0d8f94f
+# kernel_kind=orig
+# kernel_sha256=92bf6a7d493a416dbb527b48152695652e9f9dcc75163bdb6dfbbe73a030874e
+# kernel_source_commit=6a0d8f94f
+# mem_available_end_kb=2617436
+# prep_runs=2
+# qemu=QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+# reps=10
+# schedule_lines=48
+# seed=202
+# tag=v3o1m
+# tar_defaults=--format=gnu -f- -b20 --quoting-style=escape --rmt-command=/usr/sbin/rmt --rsh-command=/usr/bin/rsh
+# tar_stream_bytes=940820480
+# tar_stream_sha256=43fc934a80690a8ba19af605e553c27ba22586280f16c3ab5950c93eb7ea8476
+# tmp_df=tmpfs 2022344 0 2022344 0% /tmp
+# tools_commit=ff40c98bd
+# vcpu_pinning=qemu process taskset only, no 1:1 vcpu pinning
+# version.lz4=*** lz4 v1.10.0 64-bit multithread, by Yann Collet ***
+# version.pigz=pigz 2.8
+# version.split=split (uutils coreutils) 0.10.0
+# version.tar=tar (GNU tar) 1.35
+# workloads=v2-A
+config,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,ebusy,denied,decide,resize_ns,elapsed_ms,bytes,reserved_end_slots,reserved_src,write_ms,busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,idle_changes,idle_full_waits,timeline
+U1M,A3,A3,none,1,497.36,0.00,0.00,256.0,256,0,0,0,0,0,0,1804.0,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,785.68,0.00,0.00,256.0,256,0,0,0,0,0,0,1142.0,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,190.34,0.00,0.00,256.0,256,0,0,0,0,0,0,4713.9,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.31,0.00,0.00,256.0,256,0,0,0,0,0,0,7160.0,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,793.40,0.00,0.00,256.0,256,0,0,0,0,0,0,1130.9,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,196.99,0.00,0.00,256.0,256,0,0,0,0,0,0,4554.7,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.82,0.00,0.00,256.0,256,0,0,0,0,0,0,7131.3,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,511.03,0.00,0.00,256.0,256,0,0,0,0,0,0,1755.7,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,196.85,0.00,0.00,256.0,256,0,0,0,0,0,0,4558.0,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.63,0.00,0.00,256.0,256,0,0,0,0,0,0,7141.7,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,782.04,0.00,0.00,256.0,256,0,0,0,0,0,0,1147.3,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,502.25,0.00,0.00,256.0,256,0,0,0,0,0,0,1786.4,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,758.80,0.00,0.00,256.0,256,0,0,0,0,0,0,1182.4,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.26,0.00,0.00,256.0,256,0,0,0,0,0,0,7163.2,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,502.86,0.00,0.00,256.0,256,0,0,0,0,0,0,1784.3,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,196.67,0.00,0.00,256.0,256,0,0,0,0,0,0,4562.2,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.27,0.00,0.00,256.0,256,0,0,0,0,0,0,7162.3,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,195.34,0.00,0.00,256.0,256,0,0,0,0,0,0,4593.2,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,498.95,0.00,0.00,256.0,256,0,0,0,0,0,0,1798.2,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,779.51,0.00,0.00,256.0,256,0,0,0,0,0,0,1151.0,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.13,0.00,0.00,256.0,256,0,0,0,0,0,0,7170.3,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,501.58,0.00,0.00,256.0,256,0,0,0,0,0,0,1788.8,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,774.70,0.00,0.00,256.0,256,0,0,0,0,0,0,1158.2,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,196.08,0.00,0.00,256.0,256,0,0,0,0,0,0,4575.9,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,765.12,0.00,0.00,256.0,256,0,0,0,0,0,0,1172.7,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,195.28,0.00,0.00,256.0,256,0,0,0,0,0,0,4594.6,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.41,0.00,0.00,256.0,256,0,0,0,0,0,0,7154.5,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,494.10,0.00,0.00,256.0,256,0,0,0,0,0,0,1815.9,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,500.46,0.00,0.00,256.0,256,0,0,0,0,0,0,1792.8,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,195.16,0.00,0.00,256.0,256,0,0,0,0,0,0,4597.5,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.51,0.00,0.00,256.0,256,0,0,0,0,0,0,7148.8,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,756.38,0.00,0.00,256.0,256,0,0,0,0,0,0,1186.2,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,754.33,0.00,0.00,256.0,256,0,0,0,0,0,0,1189.5,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,497.64,0.00,0.00,256.0,256,0,0,0,0,0,0,1803.0,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.17,0.00,0.00,256.0,256,0,0,0,0,0,0,7167.9,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,194.58,0.00,0.00,256.0,256,0,0,0,0,0,0,4611.1,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A1,A1-L1P2,none,1,125.20,0.00,0.00,256.0,256,0,0,0,0,0,0,7166.4,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A3,A3,none,1,503.81,0.00,0.00,256.0,256,0,0,0,0,0,0,1780.9,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A4,A4,none,1,773.85,0.00,0.00,256.0,256,0,0,0,0,0,0,1159.4,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,
+U1M,A2,A2,none,1,196.48,0.00,0.00,256.0,256,0,0,0,0,0,0,4566.6,940820480,256,getpipe_sz,0.0,,0.0,0,0,,,,,,,

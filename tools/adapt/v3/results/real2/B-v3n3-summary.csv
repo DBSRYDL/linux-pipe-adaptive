@@ -1,0 +1,7 @@
+group,tag,cell,config,kernel_kind,boot_id,n,elapsed_ms_median,elapsed_ms_iqr,elapsed_ms_min,elapsed_ms_max,throughput_MBps_median,time_vs_U64_pct,throughput_gain_vs_U64_pct,reserved_avg_slots,reserved_peak_slots,reserved_src,grow,shrink,denied,decide,full_wait_ms,empty_wait_ms,verify_ok,out_bytes
+B,v3n3,B1-L1P2,G3-S1-m2,ours,e133a154-a7ea-4b86-aafd-5eb6a38234d6,10,2298.2,9.1,2285.8,2406.2,87.48,,,59.0,64,total_slots,2,0,0,23,2201.1,13.5,10/10,76964752
+B,v3n3,B1-L1P2,G4-S1-m2,ours,e133a154-a7ea-4b86-aafd-5eb6a38234d6,10,2302.4,7.7,2288.8,2317.2,87.33,,,36.4,64,total_slots,2,0,0,23,2196.9,29.0,10/10,76964752
+B,v3n3,B2,G3-S1-m2,ours,e133a154-a7ea-4b86-aafd-5eb6a38234d6,10,1079.2,10.4,1068.0,1097.0,186.29,,,45.3,64,total_slots,2,0,0,11,921.1,205.0,10/10,100629532
+B,v3n3,B2,G4-S1-m2,ours,e133a154-a7ea-4b86-aafd-5eb6a38234d6,10,1070.8,9.5,1056.6,1084.5,187.76,,,124.5,256,total_slots,4,0,0,11,920.6,214.7,10/10,100629532
+B,v3n3,B3,G3-S1-m2,ours,e133a154-a7ea-4b86-aafd-5eb6a38234d6,10,438.3,5.4,433.4,444.3,458.69,,,37.0,64,total_slots,2,0,0,5,188.2,232.5,10/10,210821120
+B,v3n3,B3,G4-S1-m2,ours,e133a154-a7ea-4b86-aafd-5eb6a38234d6,10,437.8,5.0,430.9,445.1,459.28,,,36.7,64,total_slots,2,0,0,5,189.1,232.5,10/10,210821120

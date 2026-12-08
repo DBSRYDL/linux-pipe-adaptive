@@ -1,0 +1,30 @@
+START 12/08 14:19 A v3o1m ours f6f0f4aba orig 6a0d8f94f reps 10 prep 2 order [orig] cells [A1-L1P2 A2 A3 A4] host-cpus 0,2,4,6 governor performance turbo off
+REAL: A orig kernel 6a0d8f94f, kvm, A-full, cfgs [U1M], cells [A1-L1P2 A2 A3 A4], 40 rows expected
+BENCH_RESULT: OK (40 rows -> /home/leeyungyo/lpa-v3/real2/results/v2-A-orig-6a0d8f94f-v3o1m.csv)
+REAL_RESULT: OK (40 rows, 무결성 48/48 -> /home/leeyungyo/lpa-v3/real2/results/v2-A-orig-6a0d8f94f-v3o1m.csv)
+# A v3o1m
+- orig: boot_id a182001e-f505-494f-8778-a42c4bfafc71, kvm, v2-A-orig-6a0d8f94f-v3o1m.csv
+- 예약 slot: 원본은 대상 pipe 의 F_GETPIPE_SZ(getpipe_sz), 수정 커널은 시스템 전체 total_slots 의 증가분(약 10 ms 표본). 두 범위는 서로 비교하지 않는다.
+- 대기(ns): 수정 커널의 debugfs signal 전역 값의 실행 전후 차이. 원본과 수집이 꺼진 설정은 NA 또는 0.
+
+## A1-L1P2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U1M | 10 | 7161 (7131-7170) | 15 | 125.3 | - | - | 256.0 | 256 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+## A2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U1M | 10 | 4585 (4555-4714) | 33 | 195.7 | - | - | 256.0 | 256 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+## A3
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U1M | 10 | 1791 (1756-1816) | 17 | 501.0 | - | - | 256.0 | 256 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+## A4
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| U1M | 10 | 1159 (1131-1190) | 32 | 774.3 | - | - | 256.0 | 256 | 0 | 0 | 0 | NA | 10/10 | getpipe_sz |
+
+ALL DONE 12/08 14:27
