@@ -1,0 +1,2 @@
+group,tag,cell,config,kernel_kind,boot_id,n,elapsed_ms_median,elapsed_ms_iqr,elapsed_ms_min,elapsed_ms_max,throughput_MBps_median,time_vs_U64_pct,throughput_gain_vs_U64_pct,reserved_avg_slots,reserved_peak_slots,reserved_src,grow,shrink,denied,decide,full_wait_ms,empty_wait_ms,verify_ok,out_bytes
+C2,v3o1m,C2,U1M,orig,77c3a8ac-2e06-43f3-8693-dc09d59576e1,10,32016.7,150.8,31876.3,32136.2,3.84,,,256.0,256,getpipe_sz,0,0,0,0,,,10/10,40405075
