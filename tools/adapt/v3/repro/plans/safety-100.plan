@@ -1,0 +1,28 @@
+# safety idle_ms=100
+sysctl pipe-adaptive 0
+sysctl pipe-adaptive-max-slots 256
+sysctl pipe-adaptive-min-slots 2
+sysctl pipe-adaptive-window-ms 100
+sysctl pipe-adaptive-params 0 0 0 0
+sysctl pipe-adaptive-grow 3
+sysctl pipe-adaptive-shrink 1
+sysctl pipe-adaptive-debug 0
+sysctl pipe-adaptive-idle-ms 100
+sysctl pipe-adaptive 1
+run w12 --mode churn --dur 8 --label SAFE100 --rep 1
+run w12 --mode uid --dur 8 --label SAFE100 --rep 1
+run w12 --mode resize --dur 8 --label SAFE100 --rep 1
+run w8 --case unused --dur 3 --label SAFE100 --rep 1
+run w8 --case stop64 --dur 3 --label SAFE100 --rep 1
+run w8 --case stopgrown --dur 3 --label SAFE100 --rep 1
+run w8 --case lowfreq --dur 3 --label SAFE100 --rep 1
+run w8 --case blkreader --dur 3 --label SAFE100 --rep 1
+run w8 --case blkwriter --dur 3 --label SAFE100 --rep 1
+run w8 --case data --dur 3 --label SAFE100 --rep 1
+run w9 --idle 200 --low 200 --busy 2 --dur 6 --low-ms 20 --headroom 64 --label SAFE100 --rep 1
+run w10 --idle-s 1 --burst-s 2 --label SAFE100 --rep 1
+run w11 --mode hl --dur 2 --label SAFE100 --rep 1
+sysctl pipe-adaptive 0
+run w12 --mode churn --dur 3 --label SAFE100-off --rep 1
+sysctl pipe-adaptive 1
+run w12 --mode resize --dur 3 --label SAFE100-on2 --rep 1

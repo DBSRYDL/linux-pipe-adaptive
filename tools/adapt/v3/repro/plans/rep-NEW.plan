@@ -1,0 +1,17 @@
+# replicate NEW
+sysctl pipe-adaptive 0
+sysctl pipe-adaptive-max-slots 256
+sysctl pipe-adaptive-min-slots 2
+sysctl pipe-adaptive-window-ms 100
+sysctl pipe-adaptive-params 0 0 0 0
+sysctl pipe-adaptive-grow 3
+sysctl pipe-adaptive-shrink 1
+sysctl pipe-adaptive-debug 0
+sysctl pipe-adaptive-idle-ms 1000
+sysctl pipe-adaptive 1
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEW --rep 1
+run w10 --idle-s 3 --burst-s 3 --label NEW --rep 1
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEW --rep 2
+run w10 --idle-s 3 --burst-s 3 --label NEW --rep 2
+run w9 --idle 500 --low 500 --busy 2 --dur 15 --low-ms 50 --headroom 64 --label NEW --rep 3
+run w10 --idle-s 3 --burst-s 3 --label NEW --rep 3
