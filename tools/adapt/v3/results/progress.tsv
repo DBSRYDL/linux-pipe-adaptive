@@ -55,3 +55,4 @@ realB-u1m	1	14:36:30	14:38:30	120	0	gov=performance,no_turbo=1
 realB-a1m	1	14:38:36	14:40:36	120	0	gov=performance,no_turbo=1
 realC2-u1m	1	14:40:41	14:47:41	420	0	gov=performance,no_turbo=1
 realC2-a1m	1	14:47:46	14:55:17	451	0	gov=performance,no_turbo=1
+realC2-leg2b	1	14:55:22	15:09:23	841	0	gov=performance,no_turbo=1
