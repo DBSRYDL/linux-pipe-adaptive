@@ -1,6 +1,6 @@
-# v3 queue status (12/08 09:35:20)
+# v3 queue status (12/08 13:22:05)
 
-orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 358G | mem avail 4367 MB
+orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 358G | mem avail 4370 MB
 
 | id | state | note |
 |---|---|---|
@@ -45,8 +45,16 @@ orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 358G | mem 
 | realA-leg2 | done | ok 510s gov=performance,no_turbo=1 |
 | bench-NEW-baseline | done | ok 2281s gov=performance,no_turbo=1 |
 | mk-real2 | done | ok 30s gov=performance,no_turbo=1 |
-| realA-new2 | pending |  |
-| realB-new2 | pending |  |
-| realC2-new2 | pending |  |
+| realA-new2 | skipped | v3 kernel hang (rcu stall in splice_direct internal pipe), replaced by *-new3 on fixed kernel |
+| realB-new2 | skipped | v3 kernel hang (rcu stall in splice_direct internal pipe), replaced by *-new3 on fixed kernel |
+| realC2-new2 | skipped | v3 kernel hang (rcu stall in splice_direct internal pipe), replaced by *-new3 on fixed kernel |
 | realA-leg2b | pending |  |
 | realB-leg2b | pending |  |
+| realA-u1m | pending |  |
+| realA-a1m | pending |  |
+| realB-u1m | pending |  |
+| realB-a1m | pending |  |
+| realC2-u1m | pending |  |
+| realC2-a1m | pending |  |
+| realC2-leg2b | pending |  |
+| realC1 | pending |  |

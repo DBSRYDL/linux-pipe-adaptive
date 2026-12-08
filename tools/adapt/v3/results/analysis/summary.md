@@ -253,10 +253,10 @@ The first adaptive real runs of the night (12/08 07:07-08:56, `real/`, tags v3n/
 
 | cell | U64 ms | U1M ms | A64 ms | A1M ms | Leg G3-S1 ms | Leg G3-S1-m2 ms | New G3-S1-m2 ms | New G4-S1-m2 ms | U1M vs U64 | A1M vs U64 | Leg G3-S1 vs U64 | Leg G3-S1-m2 vs U64 | New G3-S1-m2 vs U64 | New G4-S1-m2 vs U64 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| A1-L1P2 | 7317 (n=10) | n/a | 7313 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| A2 | 4756 (n=10) | n/a | 4787 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| A3 | 1858 (n=10) | n/a | 1884 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| A4 | 1187 (n=10) | n/a | 1181 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| A1-L1P2 | 7317 (n=10) | n/a | 7313 (n=10, 16 slot) | n/a | 7268 (n=10, 71 slot) | 7229 (n=10, 59 slot) | n/a | n/a | n/a | n/a | +0.7% | +1.2% | n/a | n/a |
+| A2 | 4756 (n=10) | n/a | 4787 (n=10, 16 slot) | n/a | 4680 (n=10, 227 slot) | 4645 (n=10, 226 slot) | n/a | n/a | n/a | n/a | +1.6% | +2.4% | n/a | n/a |
+| A3 | 1858 (n=10) | n/a | 1884 (n=10, 16 slot) | n/a | 1870 (n=10, 183 slot) | 1852 (n=10, 181 slot) | n/a | n/a | n/a | n/a | -0.6% | +0.4% | n/a | n/a |
+| A4 | 1187 (n=10) | n/a | 1181 (n=10, 16 slot) | n/a | 1210 (n=10, 36 slot) | 1213 (n=10, 27 slot) | n/a | n/a | n/a | n/a | -1.9% | -2.1% | n/a | n/a |
 | B1-L1P2 | 2315 (n=10) | n/a | 2315 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | B2 | 1081 (n=10) | n/a | 1086 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | B3 | 433 (n=10) | n/a | 438 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
@@ -264,7 +264,7 @@ The first adaptive real runs of the night (12/08 07:07-08:56, `real/`, tags v3n/
 
 (median elapsed ms; slot = mean reserved slots; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)
 
-(adaptive re-runs not finished yet)
+![Graph 9: real workload improvement](charts/g9_real_vs_u64.svg)
 
 ## W1-W6 regression (pipebench, reps 5 + warm-up 1)
 
