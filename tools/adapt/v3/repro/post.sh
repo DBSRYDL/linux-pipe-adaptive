@@ -9,11 +9,12 @@ cp -u "$V3"/real/results/*.csv "$V3"/real/results/*.txt "$D/real/" 2>/dev/null
 cp -u "$V3"/real/logs/run-*.log "$D/real/" 2>/dev/null
 mkdir -p "$D/real2"; cp -u "$V3"/real2/results/*.csv "$V3"/real2/results/*.txt "$V3"/real2/logs/run-*.log "$V3"/real2/guest-init-m2 "$V3"/mk-real2.sh "$D/real2/" 2>/dev/null
 cp -u "$V3"/bench/*.csv "$D/bench/" 2>/dev/null
+cp -u "$HOME"/linux-pipe-adaptive/tools/adapt/bench/results/*-v3leg.csv "$D/bench/" 2>/dev/null
 cp "$V3/progress.tsv" "$V3/STATUS.md" "$V3/queue.txt" "$V3/queue2.txt" "$D/" 2>/dev/null
 cp "$V3"/logs/orch.log "$D/logs/" 2>/dev/null
 [ -d "$V3/analysis" ] && { mkdir -p "$D/analysis"; cp -r "$V3"/analysis/* "$D/analysis/"; }
 cd "$W" || exit 1
-git add tools/adapt/v3 >/dev/null 2>&1
+git add tools/adapt/v3 tools/adapt/bench/results >/dev/null 2>&1
 git -c user.name=DBSRYDL -c user.email=104621933+DBSRYDL@users.noreply.github.com commit -q -m "tools/adapt/v3: results after ${1:-update}
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" >/dev/null 2>&1

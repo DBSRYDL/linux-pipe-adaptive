@@ -1,6 +1,6 @@
-# v3 queue status (12/08 15:09:28)
+# v3 queue status (12/08 15:19:05)
 
-orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 358G | mem avail 4614 MB
+orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 357G | mem avail 4590 MB
 
 | id | state | note |
 |---|---|---|
@@ -62,5 +62,5 @@ orchestrator pid 88115 | host gov=performance,no_turbo=1 | disk free 358G | mem 
 | realC2-u1m | done | ok 420s gov=performance,no_turbo=1 |
 | realC2-a1m | done | ok 451s gov=performance,no_turbo=1 |
 | realC2-leg2b | done | ok 841s gov=performance,no_turbo=1 |
-| realC1 | pending |  |
+| realC1 | done | ok 571s gov=performance,no_turbo=1 |
 | final-upload | pending |  |
