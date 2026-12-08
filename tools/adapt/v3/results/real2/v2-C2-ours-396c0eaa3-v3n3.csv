@@ -1,0 +1,72 @@
+# accel=kvm
+# boot_id=775b3f17-8314-4599-9298-ee75071883e7
+# cells=C2
+# clocksource=kvm-clock
+# configs=G3-S1-m2 G4-S1-m2
+# date_utc=20261208T050134Z
+# default.pipe-adaptive=0
+# default.pipe-adaptive-debug=0
+# default.pipe-adaptive-grow=0
+# default.pipe-adaptive-idle-ms=1000
+# default.pipe-adaptive-max-slots=256
+# default.pipe-adaptive-min-slots=2
+# default.pipe-adaptive-params=0 0 0 0
+# default.pipe-adaptive-shrink=0
+# default.pipe-adaptive-window-ms=100
+# default.pipe-max-size=1048576
+# default.pipe-user-pages-hard=0
+# default.pipe-user-pages-soft=16384
+# fastq_bytes=128776084
+# fastq_reads=250000 pairs
+# group=C2
+# guest=4G smp 4,sockets=4,cores=1,threads=1
+# guest_cpu_use=producer 0 (C2: 0-1), consumer 1 (L1P2: 1-2, C2: 2), pipebench 3, C1 postgres server 2
+# guest_cpus=4
+# guest_kernel=5.4.214+
+# guest_mem_kb=4044680
+# host_cpu=12th Gen Intel(R) Core(TM) i5-1240P
+# host_cpus=0,2,4,6
+# host_governor=performance
+# host_turbo=off
+# hypervisor=KVM
+# initramfs=C2-full aee9d7dc534d860b0eb382a1718e1b92a91dfe52d2a83c6c65e1ba7e39dac779
+# kernel_commit=396c0eaa3
+# kernel_kind=ours
+# kernel_sha256=ff1a1d5f88b904ee26913707f83d0af4b01158d5cdb4016c9f27d4fc4fdd9ca0
+# kernel_source_commit=396c0eaa3
+# mem_available_end_kb=3547564
+# mmi_bytes=310780231
+# prep_runs=2
+# qemu=QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)
+# reps=10
+# sam_multiset_sha256_host=c69dbbc5ca4d01b4cc2ce0cf5d5c9cf78c010ae6472f78be26457a914f9aff56
+# schedule_lines=24
+# seed=202
+# tag=v3n3
+# tmp_df=tmpfs 2022340 0 2022340 0% /tmp
+# tools_commit=3b53d59c0
+# vcpu_pinning=qemu process taskset only, no 1:1 vcpu pinning
+# version.minimap2=2.27-r1193
+# version.samtools=samtools 1.22.1
+# workloads=v2-C2
+config,workload,variant,pin,rep,throughput_MBps,rtt_p50_us,rtt_p99_us,reserved_avg_slots,reserved_peak_slots,grow,shrink,ebusy,denied,decide,resize_ns,elapsed_ms,bytes,reserved_end_slots,reserved_src,write_ms,busy_MBps,idle_avg_slots,idle_back_mean_ms,idle_back_miss,idle_start_slots,idle_back_ms,idle_end_slots,idle_slot_s,idle_changes,idle_full_waits,timeline
+G3-S1-m2,C2,C2,none,1,3.83,0.00,0.00,2.4,16,0,1,0,0,7,1889,32057.7,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.83,0.00,0.00,3.2,16,1,2,0,0,7,6646,32102.8,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.77,0.00,0.00,3.2,16,1,2,0,0,7,9787,32557.3,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.83,0.00,0.00,2.5,16,0,1,0,0,7,3247,32099.9,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.84,0.00,0.00,2.5,16,0,1,0,0,7,2589,31977.7,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.83,0.00,0.00,3.2,16,1,2,0,0,7,6536,32051.4,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.84,0.00,0.00,3.2,16,1,2,0,0,7,5731,32018.8,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.84,0.00,0.00,2.5,16,0,1,0,0,7,1936,31983.2,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.84,0.00,0.00,2.5,16,0,1,0,0,7,1849,31970.9,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.85,0.00,0.00,3.1,16,1,2,0,0,7,5032,31914.8,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.84,0.00,0.00,3.2,16,1,2,0,0,7,5022,31956.3,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.84,0.00,0.00,2.5,16,0,1,0,0,7,1679,32023.5,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.83,0.00,0.00,2.5,16,0,1,0,0,7,1564,32033.5,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.85,0.00,0.00,3.2,16,1,2,0,0,7,5608,31915.3,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.84,0.00,0.00,3.2,16,1,2,0,0,7,9855,32021.9,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.83,0.00,0.00,2.5,16,0,1,0,0,7,1720,32052.3,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.85,0.00,0.00,2.4,16,0,1,0,0,7,1372,31909.3,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.82,0.00,0.00,3.1,16,1,2,0,0,7,4865,32120.5,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G4-S1-m2,C2,C2,none,1,3.82,0.00,0.00,3.2,16,1,2,0,0,7,5926,32120.9,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,
+G3-S1-m2,C2,C2,none,1,3.82,0.00,0.00,2.4,16,0,1,0,0,7,1569,32177.2,128776084,2,total_slots,0.0,,0.0,0,0,,,,,,,

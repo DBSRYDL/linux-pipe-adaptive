@@ -260,7 +260,7 @@ The first adaptive real runs of the night (12/08 07:07-08:56, `real/`, tags v3n/
 | B1-L1P2 | 2315 (n=10) | n/a | 2315 (n=10, 16 slot) | n/a | n/a | n/a | 2298 (n=10, 61 slot) | 2302 (n=10, 36 slot) | n/a | n/a | n/a | n/a | +0.7% | +0.6% |
 | B2 | 1081 (n=10) | n/a | 1086 (n=10, 16 slot) | n/a | n/a | n/a | 1079 (n=10, 41 slot) | 1071 (n=10, 124 slot) | n/a | n/a | n/a | n/a | +0.1% | +0.9% |
 | B3 | 433 (n=10) | n/a | 438 (n=10, 16 slot) | n/a | n/a | n/a | 438 (n=10, 37 slot) | 438 (n=10, 37 slot) | n/a | n/a | n/a | n/a | -1.2% | -1.1% |
-| C2 | 31948 (n=10) | n/a | 31968 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| C2 | 31948 (n=10) | n/a | 31968 (n=10, 16 slot) | n/a | n/a | n/a | 32028 (n=10, 2 slot) | 32037 (n=10, 3 slot) | n/a | n/a | n/a | n/a | -0.3% | -0.3% |
 
 (median elapsed ms; slot = mean reserved slots; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)
 
