@@ -1,0 +1,30 @@
+START 12/08 14:27 A v3n1m ours f6f0f4aba orig 6a0d8f94f reps 10 prep 2 order [ours] cells [A1-L1P2 A2 A3 A4] host-cpus 0,2,4,6 governor performance turbo off
+REAL: A ours kernel f6f0f4aba, kvm, A-full, cfgs [A1M], cells [A1-L1P2 A2 A3 A4], 40 rows expected
+BENCH_RESULT: OK (40 rows -> /home/leeyungyo/lpa-v3/real2/results/v2-A-ours-f6f0f4aba-v3n1m.csv)
+REAL_RESULT: OK (40 rows, 무결성 48/48 -> /home/leeyungyo/lpa-v3/real2/results/v2-A-ours-f6f0f4aba-v3n1m.csv)
+# A v3n1m
+- ours: boot_id bac5e16f-b715-4e2e-901c-2d73bebade6a, kvm, v2-A-ours-f6f0f4aba-v3n1m.csv
+- 예약 slot: 원본은 대상 pipe 의 F_GETPIPE_SZ(getpipe_sz), 수정 커널은 시스템 전체 total_slots 의 증가분(약 10 ms 표본). 두 범위는 서로 비교하지 않는다.
+- 대기(ns): 수정 커널의 debugfs signal 전역 값의 실행 전후 차이. 원본과 수집이 꺼진 설정은 NA 또는 0.
+
+## A1-L1P2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1M | 10 | 7174 (7159-7197) | 20 | 125.1 | - | - | 256.0 | 256 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A2
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1M | 10 | 4588 (4513-4632) | 47 | 195.6 | - | - | 256.0 | 256 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A3
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1M | 10 | 1787 (1784-1803) | 6 | 502.1 | - | - | 256.0 | 256 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+## A4
+| 설정 | n | 시간 ms 중앙값 (최소-최대) | IQR | MiB/s | U64 대비 시간 | U64 대비 처리량 | 예약 평균 slot | 최대 | grow | shrink | decide | writer 대기 ms | 무결성 | 예약 출처 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1M | 10 | 1166 (1131-1193) | 36 | 769.5 | - | - | 256.0 | 256 | 0 | 0 | 0 | 0 | 10/10 | total_slots |
+
+ALL DONE 12/08 14:36
