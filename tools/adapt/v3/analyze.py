@@ -554,30 +554,53 @@ def load_csv(path):
         rows.append(r)
     return rows
 
-real_files = sorted(glob.glob(f'{V3}/real/results/v2-*-v3*.csv'))
+# 12/07 V2 initramfs (real/, tags v3n, v3l) did not know the *-m2 configs: the guest
+# init ran them with adaptive off. Only U64 (v3o) and A64 (v3n) from real/ are valid.
+# Adaptive real runs come from real2/ (overlay init that knows *-m2).
+def real_key(path, cfg):
+    tag = path.rsplit('-', 1)[1][:-4]
+    if '/real/results/' in path:
+        if tag == 'v3o' and cfg in ('U64', 'U1M'):
+            return cfg
+        if tag == 'v3n' and cfg in ('A64', 'A1M'):
+            return cfg
+        return None
+    if tag.startswith('v3n'):
+        return 'New ' + cfg
+    if tag.startswith('v3l'):
+        return 'Leg ' + cfg
+    return None
+
+real_files = sorted(glob.glob(f'{V3}/real/results/v2-*-v3*.csv') + glob.glob(f'{V3}/real2/results/v2-*-v3*.csv'))
 if real_files:
-    md.append('## Real workloads (V2 runner, tonight; 2 warm-up + 10 measured unless noted)\n')
-    data = {}
+    md.append('## Real workloads (V2 runner, tonight; 2 warm-up + 10 measured)\n')
+    md.append('The first adaptive real runs of the night (12/08 07:07-08:56, `real/`, tags v3n/v3l) are **not used**: the 12/07 V2 initramfs did not know the `*-m2` config names, so G3-S1-m2/G4-S1-m2 ran with adaptive off (decide=0, grow=0 in every row). They were re-run from `real2/` with a guest init that knows them. U64 and A64 from the first runs are valid.\n')
+    data, slots = {}, {}
     for f in real_files:
         for r in load_csv(f):
-            key = (r['variant'], r['config'])
-            data.setdefault(key, []).append(num(r['elapsed_ms']))
+            k = real_key(f, r['config'])
+            if not k:
+                continue
+            data.setdefault((r['variant'], k), []).append(num(r['elapsed_ms']))
+            slots.setdefault((r['variant'], k), []).append(num(r['reserved_avg_slots']))
     cells = sorted({k[0] for k in data})
-    cfgs = ['U64', 'A64', 'G3-S1-m2', 'G4-S1-m2']
-    md.append('| cell | ' + ' | '.join(f'{c} ms' for c in cfgs) + ' | G3-S1-m2 vs U64 | G4-S1-m2 vs U64 |\n|---|' + '---|' * (len(cfgs) + 2))
+    cfgs = ['U64', 'A64', 'Leg G3-S1', 'Leg G3-S1-m2', 'New G3-S1-m2', 'New G4-S1-m2']
+    cmp_cfgs = cfgs[2:]
+    md.append('| cell | ' + ' | '.join(f'{c} ms' for c in cfgs) + ' | ' + ' | '.join(f'{c} vs U64' for c in cmp_cfgs) + ' |\n|---|' + '---|' * (len(cfgs) + len(cmp_cfgs)))
     pct = {}
     for cell in cells:
-        cols = []
-        med = {}
+        cols, med = [], {}
         for c in cfgs:
             xs = [x for x in data.get((cell, c), []) if x]
             if xs:
                 med[c] = statistics.median(xs)
-                cols.append(f'{med[c]:.0f} (n={len(xs)})')
+                sl = [x for x in slots.get((cell, c), []) if x is not None]
+                extra = f', {statistics.mean(sl):.0f} slot' if sl and c not in ('U64',) else ''
+                cols.append(f'{med[c]:.0f} (n={len(xs)}{extra})')
             else:
                 cols.append('n/a')
         p = []
-        for c in ('G3-S1-m2', 'G4-S1-m2'):
+        for c in cmp_cfgs:
             if 'U64' in med and c in med:
                 v = 100 * (med['U64'] / med[c] - 1)
                 pct[(cell, c)] = v
@@ -585,12 +608,15 @@ if real_files:
             else:
                 p.append('n/a')
         md.append(f'| {cell} | ' + ' | '.join(cols) + ' | ' + ' | '.join(p) + ' |')
-    md.append('\n(median elapsed ms; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)\n')
-    g = [c for c in cells if (c, 'G3-S1-m2') in pct or (c, 'G4-S1-m2') in pct]
-    chart('g9_real_vs_u64.svg', svg_bar(C('g9_real_vs_u64.svg'),
-          'Real workloads: throughput change vs U64 (tonight)', g,
-          [(c, [pct.get((x, c)) for x in g]) for c in ('G3-S1-m2', 'G4-S1-m2')],
-          '% vs U64 (median)'), 'Graph 9: real workload improvement')
+    md.append('\n(median elapsed ms; slot = mean reserved slots; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)\n')
+    g = [c for c in cells if any((c, x) in pct for x in cmp_cfgs)]
+    if g:
+        chart('g9_real_vs_u64.svg', svg_bar(C('g9_real_vs_u64.svg'),
+              'Real workloads: throughput change vs U64', g,
+              [(c, [pct.get((x, c)) for x in g]) for c in cmp_cfgs if any((x, c) in pct for x in g)],
+              '% vs U64 (median)'), 'Graph 9: real workload improvement')
+    else:
+        md.append('(adaptive re-runs not finished yet)\n')
 
 # ---------------------------------------------------------------- W1-W6 regression
 bench_new = sorted(glob.glob('/home/leeyungyo/lpa-new/tools/adapt/bench/results/policy-*-v3.csv'))
