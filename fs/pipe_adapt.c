@@ -387,6 +387,16 @@ static void pa_reclaim_one(struct pipe_inode_info *p,
 	lockdep_assert_held(&p->mutex);
 	if (p->adapt.user_set || cur <= c->min_slots)
 		return;
+	/*
+	 * No files: the per-task internal pipe of splice_direct_to_actor()
+	 * (sendfile, copy_file_range fallback). It is filled and drained
+	 * without pipe->mutex, so the trylock above does not exclude a
+	 * transfer in progress, and its last activity is never updated.
+	 * Resizing it under a running do_splice_to() corrupts the pipe
+	 * iterator (seen as an RCU stall in shmem_file_read_iter).
+	 */
+	if (!p->files)
+		return;
 	/* a writer asleep on a full pipe: the pipe is in use, not idle */
 	if (p->waiting_writers)
 		return;
