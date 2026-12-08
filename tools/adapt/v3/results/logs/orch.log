@@ -87,3 +87,5 @@
 12/08 08:56:33 done realA-leg2 rc=0 510s
 12/08 08:56:39 start bench-NEW-baseline attempt 1 (gov=performance,no_turbo=1): cd /home/leeyungyo/lpa-new && ADAPT_BUILD=/home/leeyungyo/lpa-new/.adapt-build/v3-perf bash tools/adapt/bench/run_bench.sh baseline --no-build --host-cpus 0,2,4,6 --tag v3 --reps 3 --warmup 1
 12/08 09:34:40 done bench-NEW-baseline rc=0 2281s
+12/08 09:34:46 start mk-real2 attempt 1 (gov=performance,no_turbo=1): bash /home/leeyungyo/lpa-v3/mk-real2.sh
+12/08 09:35:16 done mk-real2 rc=0 30s

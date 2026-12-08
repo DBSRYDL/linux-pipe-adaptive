@@ -1,0 +1,222 @@
+#!/bin/busybox sh
+# V2 게스트. 한 줄 = pipebench exec 한 번. 측정 뒤 출력 무결성을 확인하고 출력을 지운다.
+BB=/bin/busybox
+$BB mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+$BB mount -t proc proc /proc || exit 1
+$BB mount -t sysfs sysfs /sys || exit 1
+$BB mount -t debugfs debugfs /sys/kernel/debug
+$BB mount -t tmpfs -o size=50% tmpfs /tmp
+echo 5 >/proc/sys/kernel/printk
+export LC_ALL=C PATH=/usr/bin:/bin
+unset GZIP PIGZ
+S=/proc/sys/fs
+SIG=/sys/kernel/debug/pipe_adapt/signal
+getarg() { for a in $($BB cat /proc/cmdline); do case "$a" in "$1"=*) echo "${a#*=}" ;; esac; done; }
+REPS=$(getarg lpa.reps); REPS=${REPS:-3}
+PREP=$(getarg lpa.prep); PREP=${PREP:-1}
+SEED=$(getarg lpa.seed); SEED=${SEED:-1}
+GROUP=$($BB cat /opt/lpa/group)
+CELLS=$(getarg lpa.cells | $BB tr ',' ' '); CELLS=${CELLS:-$($BB cat /opt/lpa/cells)}
+if [ -e $S/pipe-adaptive ]; then KIND=ours; DEF="A64 A1M G3-S1 G4-S1"; else KIND=original; DEF="U64 U1M"; fi
+CFGS=$(getarg lpa.cfgs | $BB tr ',' ' '); CFGS=${CFGS:-$DEF}
+
+echo "BENCH_META guest_kernel=$($BB uname -r)"
+echo "BENCH_META boot_id=$($BB cat /proc/sys/kernel/random/boot_id)"
+echo "BENCH_META guest_cpus=$($BB grep -c ^processor /proc/cpuinfo)"
+echo "BENCH_META guest_mem_kb=$($BB awk '/MemTotal/ {print $2}' /proc/meminfo)"
+echo "BENCH_META clocksource=$($BB cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+hyp=$($BB dmesg | $BB sed -n 's/.*Hypervisor detected: *//p' | $BB head -n 1)
+echo "BENCH_META hypervisor=${hyp:-none}"
+for f in $S/pipe-*; do
+    echo "BENCH_META default.${f##*/}=$($BB cat "$f" | $BB tr '\t' ' ')"
+done
+echo "BENCH_META kernel_kind=$KIND"
+echo "BENCH_META group=$GROUP"
+echo "BENCH_META cells=$CELLS"
+echo "BENCH_META configs=$CFGS"
+echo "BENCH_META reps=$REPS"
+echo "BENCH_META prep_runs=$PREP"
+echo "BENCH_META seed=$SEED"
+echo "BENCH_META tmp_df=$($BB df -k /tmp | $BB tail -n 1 | $BB tr -s ' ' ' ')"
+for t in /usr/bin/tar /usr/bin/pigz /usr/bin/lz4 /usr/bin/split /usr/bin/minimap2 /usr/bin/samtools; do
+    [ -x $t ] && echo "BENCH_META version.${t##*/}=$($t --version 2>&1 | $BB head -n 1)"
+done
+[ -x /usr/bin/tar ] && echo "BENCH_META tar_defaults=$(/usr/bin/tar --show-defaults 2>&1)"
+# 압축 해제용 tar (A3/B3): xtar 가 있으면 그것, 없으면 BusyBox tar
+if [ -x /usr/bin/xtar ]; then XT=/usr/bin/xtar; XTK=gnu; else XT="$BB tar"; XTK=busybox; fi
+[ -r /opt/lpa/xtar.note ] && echo "BENCH_META extract_tar=$($BB cat /opt/lpa/xtar.note)"
+
+failed=0
+# 그룹별 입력과 기준값
+IN=; ARCH=; TAR_BYTES=0; REF=; ARCH_BYTES=0; ARCH_FILES=0
+case "$GROUP" in
+A|B)
+    IN=/data/in; ARCH=/data/in.tar.lz4
+    # 기준 tar 스트림: 길이와 해시. 압축 결과를 풀거나 조각을 이으면 이 스트림과 같아야 한다.
+    TAR_BYTES=$(/usr/bin/tar --sort=name -cf - -C $IN . | $BB wc -c)
+    REF=$(/usr/bin/tar --sort=name -cf - -C $IN . | $BB sha256sum | $BB cut -d' ' -f1)
+    echo "BENCH_META tar_stream_bytes=$TAR_BYTES"
+    echo "BENCH_META tar_stream_sha256=$REF"
+    echo "BENCH_META data_files=$($BB find $IN -type f | $BB wc -l)"
+    ARCH_BYTES=$($BB cat /opt/lpa/arch.bytes)
+    ARCH_FILES=$($BB cat /opt/lpa/arch.files)
+    asha=$(/usr/bin/lz4 -dc $ARCH | $BB sha256sum | $BB cut -d' ' -f1)
+    echo "BENCH_META archive_bytes=$($BB stat -c %s $ARCH)"
+    echo "BENCH_META archive_stream_bytes=$ARCH_BYTES"
+    echo "BENCH_META archive_stream_sha256=$asha"
+    if ! /usr/bin/lz4 -t $ARCH 2>/dev/null || [ "$asha" != "$($BB cat /opt/lpa/arch.sha256)" ]; then
+        echo "BENCH_ERR archive check failed"; failed=$((failed + 1))
+    fi ;;
+C2)
+    MMI=/data/c2/ref.mmi; R1=/data/c2/reads_1.fq; R2=/data/c2/reads_2.fq
+    FQ_BYTES=$(( $($BB stat -c %s $R1) + $($BB stat -c %s $R2) ))
+    C2REF=$($BB cat /opt/lpa/c2.sha256)
+    echo "BENCH_META fastq_bytes=$FQ_BYTES"
+    echo "BENCH_META fastq_reads=$(( $($BB wc -l < $R1) / 4 )) pairs"
+    echo "BENCH_META mmi_bytes=$($BB stat -c %s $MMI)"
+    echo "BENCH_META sam_multiset_sha256_host=$C2REF" ;;
+esac
+
+runs=0; first=1
+put() { echo "$2" >"$S/$1" 2>/dev/null || { echo "BENCH_ERR sysctl $1 $2"; failed=$((failed + 1)); }; }
+setcfg() {
+    [ -e $S/pipe-adaptive ] || return 0
+    put pipe-adaptive 0
+    case "$1" in
+    G3-S1|G4-S1|G3-S1-m2|G4-S1-m2)
+        put pipe-adaptive-max-slots 256
+        case "$1" in *-m2) put pipe-adaptive-min-slots 2 ;; *) put pipe-adaptive-min-slots 16 ;; esac
+        put pipe-adaptive-window-ms 100
+        put pipe-adaptive-params "0 0 0 0"
+        case "$1" in G3-*) put pipe-adaptive-grow 3 ;; *) put pipe-adaptive-grow 4 ;; esac
+        put pipe-adaptive-shrink 1
+        put pipe-adaptive-debug 0
+        put pipe-adaptive 1 ;;
+    A64|A1M|U64|U1M|off) ;;
+    *) echo "BENCH_ERR unknown config $1"; failed=$((failed + 1)) ;;
+    esac
+}
+sig() { if [ -r $SIG/$1 ]; then $BB cat $SIG/$1; else echo NA; fi; }
+delta() { if [ "$1" = NA ] || [ "$2" = NA ]; then echo NA; else echo $(( $2 - $1 )); fi; }
+sha() { $BB sha256sum | $BB cut -d' ' -f1; }
+
+# one PHASE REP CELL CONFIG
+one() {
+    phase=$1 rep=$2 cell=$3 cfg=$4
+    wl=${cell%%-*}
+    size=; case "$cfg" in U1M|A1M) size="--size 1m" ;; esac
+    hdr=; prefix=PREP_ROW,
+    if [ "$phase" = M ]; then
+        prefix=BENCH_ROW,
+        if [ "$first" = 1 ]; then hdr=--header; first=0; fi
+    fi
+    lvl=1; thr=2; rd=1,2
+    case "$cell" in *-L6P1) lvl=6; thr=1; rd=1 ;; esac
+    out=/tmp/out
+    $BB rm -rf $out; $BB mkdir -p $out
+    setcfg "$cfg"
+    runs=$((runs + 1))
+    fw0=$(sig full_wait_ns); ew0=$(sig empty_wait_ns)
+    PB="/usr/bin/taskset -c 3 /bin/pipebench exec --prefix $prefix $hdr --pin none --config $cfg --label $wl --variant $cell --warmup 0 --reps 1 $size"
+    # shellcheck disable=SC2086
+    case "$wl" in
+    A1|B1)
+        $PB --bytes "$TAR_BYTES" \
+            -- /usr/bin/taskset -c 0 /usr/bin/tar --sort=name -cf - -C $IN . \
+            -- /usr/bin/taskset -c "$rd" /opt/lpa/out-to $out/archive.tar.gz \
+               /usr/bin/pigz "-$lvl" -b 128 -n -p "$thr" 2>/tmp/stderr </dev/null ;;
+    A2|B2)
+        $PB --bytes "$TAR_BYTES" \
+            -- /usr/bin/taskset -c 0 /usr/bin/tar --sort=name -cf - -C $IN . \
+            -- /usr/bin/taskset -c 1 /opt/lpa/out-to $out/archive.tar.lz4 \
+               /usr/bin/lz4 -1 -q -zc - 2>/tmp/stderr </dev/null ;;
+    A3|B3)
+        $BB mkdir -p $out/tree
+        $PB --bytes "$ARCH_BYTES" \
+            -- /usr/bin/taskset -c 0 /usr/bin/lz4 -dc $ARCH \
+            -- /usr/bin/taskset -c 1 $XT -xf - -C $out/tree 2>/tmp/stderr </dev/null ;;
+    A4)
+        $PB --bytes "$TAR_BYTES" \
+            -- /usr/bin/taskset -c 0 /usr/bin/tar --sort=name -cf - -C $IN . \
+            -- /usr/bin/taskset -c 1 /usr/bin/split -b 128M -d -a 5 - $out/part- 2>/tmp/stderr </dev/null ;;
+    C2)
+        $PB --bytes "$FQ_BYTES" \
+            -- /usr/bin/taskset -c 0,1 /usr/bin/minimap2 -t 2 -ax sr $MMI $R1 $R2 \
+            -- /usr/bin/taskset -c 2 /usr/bin/samtools sort -@ 1 -m 256M -O BAM \
+               -T $out/sorttmp -o $out/aligned.bam - 2>/tmp/stderr </dev/null ;;
+    *)
+        echo "BENCH_ERR unknown cell $cell"; failed=$((failed + 1)); return ;;
+    esac
+    st=$?
+    fw1=$(sig full_wait_ns); ew1=$(sig empty_wait_ns)
+    v=ok; note=
+    [ "$st" = 0 ] || v="FAIL(exit_$st)"
+    ob=0
+    if [ "$v" = ok ]; then
+        case "$wl" in
+        A1|B1)
+            ob=$($BB stat -c %s $out/archive.tar.gz)
+            /usr/bin/pigz -t $out/archive.tar.gz 2>/dev/null || v="FAIL(pigz_-t)"
+            [ "$v" != ok ] || [ "$(/usr/bin/pigz -dc $out/archive.tar.gz | sha)" = "$REF" ] || v="FAIL(content_differs)" ;;
+        A2|B2)
+            ob=$($BB stat -c %s $out/archive.tar.lz4)
+            /usr/bin/lz4 -t $out/archive.tar.lz4 2>/dev/null || v="FAIL(lz4_-t)"
+            [ "$v" != ok ] || [ "$(/usr/bin/lz4 -dc $out/archive.tar.lz4 | sha)" = "$REF" ] || v="FAIL(content_differs)" ;;
+        A3|B3)
+            ob=$(( $($BB du -sk $out/tree | $BB cut -f1) * 1024 ))
+            nf=$($BB find $out/tree -type f | $BB wc -l)
+            note="files=$nf"
+            [ "$nf" = "$ARCH_FILES" ] || v="FAIL(file_count_${nf}_of_$ARCH_FILES)"
+            if [ "$v" = ok ] && [ "$XTK" = gnu ]; then
+                d=$(/usr/bin/lz4 -dc $ARCH | $XT -df - -C $out/tree 2>&1); ds=$?
+                [ "$ds" = 0 ] && [ -z "$d" ] || { v="FAIL(tar_-d)"; echo "$d" | $BB head -n 5; }
+            elif [ "$v" = ok ]; then
+                d=$($BB diff -r -q $IN $out/tree 2>&1); ds=$?
+                [ "$ds" = 0 ] && [ -z "$d" ] || { v="FAIL(diff_-r)"; echo "$d" | $BB head -n 5; }
+            fi ;;
+        A4)
+            ob=$($BB cat $out/part-* | $BB wc -c)
+            note="parts=$($BB ls $out | $BB grep -c '^part-')"
+            [ "$($BB cat $out/part-* | sha)" = "$REF" ] || v="FAIL(content_differs)" ;;
+        C2)
+            ob=$($BB stat -c %s $out/aligned.bam)
+            /usr/bin/samtools quickcheck -v $out/aligned.bam || v="FAIL(quickcheck)"
+            if [ "$v" = ok ]; then
+                nrec=$(/usr/bin/samtools view -c $out/aligned.bam)
+                got=$(/usr/bin/samtools view $out/aligned.bam | $BB sort | sha)
+                note="records=$nrec"
+                [ "$got" = "$C2REF" ] || v="FAIL(sam_multiset_differs)"
+            fi ;;
+        esac
+    fi
+    echo "REAL_VERIFY phase=$phase cell=$cell config=$cfg rep=$rep status=$v out_bytes=${ob:-0} stderr_bytes=$($BB stat -c %s /tmp/stderr) full_wait_ns=$(delta "$fw0" "$fw1") empty_wait_ns=$(delta "$ew0" "$ew1") $note"
+    if [ "$v" != ok ]; then
+        echo "BENCH_ERR real $cell $cfg rep $rep: $v"; failed=$((failed + 1))
+        $BB head -n 5 /tmp/stderr
+    fi
+    $BB rm -rf $out
+}
+
+# 실행 순서: 준비 실행은 차례대로, 측정은 반복마다 워크로드 순서를 섞고(seed 고정) 설정 순서를 한 칸씩 돌린다.
+$BB awk -v seed="$SEED" -v reps="$REPS" -v prep="$PREP" -v cells="$CELLS" -v cfgs="$CFGS" 'BEGIN {
+    srand(seed); nc = split(cells, C, " "); nf = split(cfgs, F, " ")
+    for (p = 1; p <= prep; p++) for (i = 1; i <= nc; i++) for (j = 1; j <= nf; j++) print "P", p, C[i], F[j]
+    for (r = 1; r <= reps; r++) {
+        for (i = 1; i <= nc; i++) o[i] = i
+        for (i = nc; i > 1; i--) { k = int(rand() * i) + 1; t = o[i]; o[i] = o[k]; o[k] = t }
+        for (i = 1; i <= nc; i++) { sh = (r - 1 + i - 1) % nf; for (j = 0; j < nf; j++) print "M", r, C[o[i]], F[(j + sh) % nf + 1] }
+    }
+}' > /tmp/schedule
+echo "BENCH_META schedule_lines=$($BB wc -l < /tmp/schedule)"
+$BB awk '$1 == "M" { k = $2; s[k] = s[k] " " $3 ":" $4 } END { for (r = 1; r in s; r++) print "REAL_ORDER rep=" r " order=" s[r] }' /tmp/schedule
+while read -r ph rep cell cfg; do
+    one "$ph" "$rep" "$cell" "$cfg"
+done < /tmp/schedule
+setcfg off
+echo "BENCH_META mem_available_end_kb=$($BB awk '/MemAvailable/ {print $2}' /proc/meminfo)"
+echo "BENCH_DONE runs=$runs failed=$failed"
+$BB sync
+$BB sleep 1
+$BB reboot -f
+while :; do $BB sleep 1; done
