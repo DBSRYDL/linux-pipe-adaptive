@@ -1,0 +1,17 @@
+REAL_ORDER rep=1 order= A3:G3-S1-m2 A3:G4-S1-m2 A4:G4-S1-m2 A4:G3-S1-m2 A2:G3-S1-m2 A2:G4-S1-m2 A1-L1P2:G4-S1-m2 A1-L1P2:G3-S1-m2
+REAL_ORDER rep=2 order= A4:G4-S1-m2 A4:G3-S1-m2 A2:G3-S1-m2 A2:G4-S1-m2 A1-L1P2:G4-S1-m2 A1-L1P2:G3-S1-m2 A3:G3-S1-m2 A3:G4-S1-m2
+REAL_ORDER rep=3 order= A2:G3-S1-m2 A2:G4-S1-m2 A1-L1P2:G4-S1-m2 A1-L1P2:G3-S1-m2 A4:G3-S1-m2 A4:G4-S1-m2 A3:G4-S1-m2 A3:G3-S1-m2
+REAL_ORDER rep=4 order= A4:G4-S1-m2 A4:G3-S1-m2 A1-L1P2:G3-S1-m2 A1-L1P2:G4-S1-m2 A3:G4-S1-m2 A3:G3-S1-m2 A2:G3-S1-m2 A2:G4-S1-m2
+REAL_ORDER rep=5 order= A1-L1P2:G3-S1-m2 A1-L1P2:G4-S1-m2 A2:G4-S1-m2 A2:G3-S1-m2 A3:G3-S1-m2 A3:G4-S1-m2 A4:G4-S1-m2 A4:G3-S1-m2
+REAL_ORDER rep=6 order= A1-L1P2:G4-S1-m2 A1-L1P2:G3-S1-m2 A3:G3-S1-m2 A3:G4-S1-m2 A4:G4-S1-m2 A4:G3-S1-m2 A2:G3-S1-m2 A2:G4-S1-m2
+REAL_ORDER rep=7 order= A4:G3-S1-m2 A4:G4-S1-m2 A2:G4-S1-m2 A2:G3-S1-m2 A1-L1P2:G3-S1-m2 A1-L1P2:G4-S1-m2 A3:G4-S1-m2 A3:G3-S1-m2
+REAL_ORDER rep=8 order= A3:G4-S1-m2 A3:G3-S1-m2 A2:G3-S1-m2 A2:G4-S1-m2 A1-L1P2:G4-S1-m2 A1-L1P2:G3-S1-m2 A4:G3-S1-m2 A4:G4-S1-m2
+REAL_ORDER rep=9 order= A4:G3-S1-m2 A4:G4-S1-m2 A3:G4-S1-m2 A3:G3-S1-m2 A1-L1P2:G3-S1-m2 A1-L1P2:G4-S1-m2 A2:G4-S1-m2 A2:G3-S1-m2
+REAL_ORDER rep=10 order= A1-L1P2:G4-S1-m2 A1-L1P2:G3-S1-m2 A3:G3-S1-m2 A3:G4-S1-m2 A4:G4-S1-m2 A4:G3-S1-m2 A2:G3-S1-m2 A2:G4-S1-m2
+REAL_VERIFY phase=P cell=A1-L1P2 config=G3-S1-m2 rep=1 status=ok out_bytes=217165575 stderr_bytes=0 full_wait_ns=6122494999 empty_wait_ns=65016892 
+REAL_VERIFY phase=P cell=A1-L1P2 config=G4-S1-m2 rep=1 status=ok out_bytes=217165575 stderr_bytes=0 full_wait_ns=6117730295 empty_wait_ns=36141821 
+REAL_VERIFY phase=P cell=A2 config=G3-S1-m2 rep=1 status=ok out_bytes=282411611 stderr_bytes=0 full_wait_ns=3368107858 empty_wait_ns=1278100915 
+REAL_VERIFY phase=P cell=A2 config=G4-S1-m2 rep=1 status=ok out_bytes=282411611 stderr_bytes=0 full_wait_ns=3407664515 empty_wait_ns=1239826060 
+REAL_VERIFY phase=P cell=A3 config=G3-S1-m2 rep=1 status=ok out_bytes=1044197376 stderr_bytes=0 full_wait_ns=1781714738 empty_wait_ns=322735050 files=65708
+REAL_VERIFY phase=P cell=A3 config=G4-S1-m2 rep=1 status=ok out_bytes=1044197376 stderr_bytes=0 full_wait_ns=1042098258 empty_wait_ns=540288770 files=65708
+REAL_VERIFY phase=P cell=A4 config=G3-S1-m2 rep=1 status=ok out_bytes=940820480 stderr_bytes=0 full_wait_ns=38143249 empty_wait_ns=552316877 parts=8

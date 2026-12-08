@@ -251,16 +251,16 @@ Time change vs U64 (first boot): U64: H1 +0.0%, H2 +0.0%, LEG16: H1 -0.9%, H2 +0
 
 The first adaptive real runs of the night (12/08 07:07-08:56, `real/`, tags v3n/v3l) are **not used**: the 12/07 V2 initramfs did not know the `*-m2` config names, so G3-S1-m2/G4-S1-m2 ran with adaptive off (decide=0, grow=0 in every row). They were re-run from `real2/` with a guest init that knows them. U64 and A64 from the first runs are valid.
 
-| cell | U64 ms | A64 ms | Leg G3-S1 ms | Leg G3-S1-m2 ms | New G3-S1-m2 ms | New G4-S1-m2 ms | Leg G3-S1 vs U64 | Leg G3-S1-m2 vs U64 | New G3-S1-m2 vs U64 | New G4-S1-m2 vs U64 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| A1-L1P2 | 7317 (n=10) | 7313 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| A2 | 4756 (n=10) | 4787 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| A3 | 1858 (n=10) | 1884 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| A4 | 1187 (n=10) | 1181 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| B1-L1P2 | 2315 (n=10) | 2315 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| B2 | 1081 (n=10) | 1086 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| B3 | 433 (n=10) | 438 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| C2 | 31948 (n=10) | 31968 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| cell | U64 ms | U1M ms | A64 ms | A1M ms | Leg G3-S1 ms | Leg G3-S1-m2 ms | New G3-S1-m2 ms | New G4-S1-m2 ms | U1M vs U64 | A1M vs U64 | Leg G3-S1 vs U64 | Leg G3-S1-m2 vs U64 | New G3-S1-m2 vs U64 | New G4-S1-m2 vs U64 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A1-L1P2 | 7317 (n=10) | n/a | 7313 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| A2 | 4756 (n=10) | n/a | 4787 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| A3 | 1858 (n=10) | n/a | 1884 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| A4 | 1187 (n=10) | n/a | 1181 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| B1-L1P2 | 2315 (n=10) | n/a | 2315 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| B2 | 1081 (n=10) | n/a | 1086 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| B3 | 433 (n=10) | n/a | 438 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
+| C2 | 31948 (n=10) | n/a | 31968 (n=10, 16 slot) | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 
 (median elapsed ms; slot = mean reserved slots; % = throughput change vs U64 = U64 time / config time - 1; positive = faster)
 

@@ -565,6 +565,8 @@ def real_key(path, cfg):
         if tag == 'v3n' and cfg in ('A64', 'A1M'):
             return cfg
         return None
+    if cfg in ('U64', 'U1M', 'A64', 'A1M'):
+        return cfg
     if tag.startswith('v3n'):
         return 'New ' + cfg
     if tag.startswith('v3l'):
@@ -584,8 +586,8 @@ if real_files:
             data.setdefault((r['variant'], k), []).append(num(r['elapsed_ms']))
             slots.setdefault((r['variant'], k), []).append(num(r['reserved_avg_slots']))
     cells = sorted({k[0] for k in data})
-    cfgs = ['U64', 'A64', 'Leg G3-S1', 'Leg G3-S1-m2', 'New G3-S1-m2', 'New G4-S1-m2']
-    cmp_cfgs = cfgs[2:]
+    cfgs = ['U64', 'U1M', 'A64', 'A1M', 'Leg G3-S1', 'Leg G3-S1-m2', 'New G3-S1-m2', 'New G4-S1-m2']
+    cmp_cfgs = cfgs[1:2] + cfgs[3:]
     md.append('| cell | ' + ' | '.join(f'{c} ms' for c in cfgs) + ' | ' + ' | '.join(f'{c} vs U64' for c in cmp_cfgs) + ' |\n|---|' + '---|' * (len(cfgs) + len(cmp_cfgs)))
     pct = {}
     for cell in cells:
